@@ -126,21 +126,13 @@ namespace Emychess
         /// </summary>
         /// <param name="white">Side that is currently playing</param>
         /// <param name="isKingInCheck"></param>
-        /// <returns>0 if not over, 1 if checkmate, 2 if stalemate</returns>
+        /// <returns>0 if not over, 1 if checkmate, 2 if stalemate, 8 if neither side has enough material</returns>
         public int _CheckIfGameOver(bool white,bool isKingInCheck)
         {
             bool hasNoLegalMoves = true;
             Piece[] pieces = GetAllPieces();
-            if (pieces.Length == 2)
-            {
-                if ((pieces[0] == whiteKing || pieces[0] == blackKing) && (pieces[1] == whiteKing || pieces[1] == blackKing))
-                {
-                    // Two kings cannot checkmate each other. Treat this as the
-                    // automatic insufficient-material draw instead of awarding
-                    // the player who captured the final non-king piece a win.
-                    return 8;
-                }
-            }
+            // Neither side can ever give checkmate, so the game is drawn at once.
+            if (currentRules.HasInsufficientMaterial(true, this) && currentRules.HasInsufficientMaterial(false, this)) return 8;
             foreach(Piece piece in pieces)
             {
                 if (piece.white == white)
@@ -430,12 +422,48 @@ namespace Emychess
             if (castling == "") castling = "-";
 
             string enPassant = "-";
-            if (PawnThatDidADoublePushLastRound != null && PawnThatDidADoublePushLastRound.gameObject.activeInHierarchy)
+            if (CanBeCapturedEnPassant(PawnThatDidADoublePushLastRound))
             {
                 enPassant = ((char)('a' + PawnThatDidADoublePushLastRound.x)).ToString();
                 enPassant += (PawnThatDidADoublePushLastRound.white ? "3" : "6");
             }
             return GetPiecePlacement() + " " + (whiteToMove ? "w" : "b") + " " + castling + " " + enPassant + " " + halfmoveClock + " " + fullmoveNumber;
+        }
+
+        /// <summary>
+        /// Positions only count as different for repetition when an en passant capture
+        /// is really possible (FIDE 9.2.3), so the FEN names the square only then.
+        /// </summary>
+        private bool CanBeCapturedEnPassant(Piece pawn)
+        {
+            if (pawn == null || !pawn.gameObject.activeInHierarchy) return false;
+            int targetY = pawn.y + (pawn.white ? -1 : 1);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Piece capturer = GetPiece(pawn.x + side, pawn.y);
+                if (capturer == null || capturer.type != "pawn" || capturer.white == pawn.white) continue;
+                foreach (Vector2 move in currentRules.GetAllLegalMoves(capturer, this))
+                {
+                    if (move == currentRules.legalMovesEndMarker) break;
+                    if ((int)move.x == pawn.x && (int)move.y == targetY) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The pawn standing on its last rank while its owner chooses a promotion, null if none
+        /// </summary>
+        public Piece GetPawnAwaitingPromotion()
+        {
+            for (int x = 0; x < 8; x++)
+            {
+                Piece piece = GetPiece(x, 7);
+                if (piece != null && piece.type == "pawn" && piece.white) return piece;
+                piece = GetPiece(x, 0);
+                if (piece != null && piece.type == "pawn" && !piece.white) return piece;
+            }
+            return null;
         }
 
         /// <summary>
@@ -869,10 +897,10 @@ namespace Emychess
         /// <param name="grid"></param>
         public void _LogGrid(Piece[] grid)
         {
-            for(int i = 0; i < 7; i++)
+            for(int i = 0; i < 8; i++)
             {
                 string logString = "";
-                for(int j=0;j<7; j++)
+                for(int j=0;j<8; j++)
                 {
                     Piece currentSquarePiece = grid[GridToIndex(i, j)];
                     logString += (currentSquarePiece == null ? "null" : currentSquarePiece.type)+" ";

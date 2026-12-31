@@ -338,6 +338,8 @@ namespace Emychess
         private float destructiveHoldStartedAt;
         private Text destructiveHoldLabel;
         private string destructiveHoldIdleText = "";
+        /// <summary>Length of the longest opening listed in <see cref="DetectOpeningSfx"/>.</summary>
+        private const int LongestOpeningPlies = 8;
         private const string BoardScalePlayerDataKey = "EmyChess.BoardScale.v1";
         private const float ReplaySerializationDebounceSeconds = 0.08f;
         private const float RegistrationInitialDelaySeconds = 0.35f;
@@ -480,7 +482,7 @@ namespace Emychess
             if (freePlacementButton != null)
             {
                 freePlacementButton.gameObject.SetActive(localPlayerIsRegistered && !inProgress);
-                freePlacementButton.interactable = !startPositionSafetyPending && !isViewingHistory;
+                freePlacementButton.interactable = !startPositionSafetyPending;
             }
             if (freePlacementButtonLabel != null)
                 freePlacementButtonLabel.text = anarchy ? "FREE PLACEMENT: ON" : "FREE PLACEMENT: OFF";
@@ -539,7 +541,7 @@ namespace Emychess
             Piece[] pieces = board.GetAllPieces();
             foreach (Piece piece in pieces)
             {
-                int value = _GetPieceValue(piece.type);
+                int value = GetPieceValue(piece.type);
                 if (piece.white)
                     whiteMat += value;
                 else
@@ -888,13 +890,14 @@ namespace Emychess
             return null;
         }
 
-        private int _GetPieceValue(string type)
+        /// <summary>Relative piece value, used for the score and the evaluation bar.</summary>
+        public int GetPieceValue(string type)
         {
             if (type == "pawn") return 1;
             if (type == "knight") return 3;
             if (type == "bishop") return 3;
             if (type == "rook") return 5;
-            if (type == "queen") return 8;
+            if (type == "queen") return 9;
             return 0;
         }
 
@@ -1225,7 +1228,7 @@ namespace Emychess
             if (wasWhite) whiteGraveyard = graveyard;
             else blackGraveyard = graveyard;
 
-            int value = _GetPieceValue(type);
+            int value = GetPieceValue(type);
             if (wasWhite) blackScore = (byte)Mathf.Max(0, blackScore - value);
             else whiteScore = (byte)Mathf.Max(0, whiteScore - value);
             RefreshGraveyardUI();
@@ -1287,21 +1290,7 @@ namespace Emychess
                 board._ResetBoard();
                 inProgress = false;
                 currentSide = true;
-                hasLastMove = false;
-                drawOfferSide = 0;
-                pgnMoveText = "";
-                pgnResult = "*";
-                pgnWhiteName = "";
-                pgnBlackName = "";
-                replayPly = 0;
-                replayPlyCount = 0;
-                replayFenHistory = "";
-                replayMoveHistory = "";
-                replayClockHistory = "";
-                whiteGraveyard = "";
-                blackGraveyard = "";
-                halfmoveClock = 0;
-                fullmoveNumber = 1;
+                ResetGameRecord();
                 boardInitialized = true;
                 UpdateBoardSnapshot();
                 RequestSerialization();
@@ -1318,7 +1307,8 @@ namespace Emychess
             // immediately avoids showing every older per-piece packet while the
             // client catches up to the newest replay ply.
             bool replaySnapshot = UsesManagerSnapshotDuringReplay();
-            ApplySyncedBoardSnapshot(replaySnapshot);
+            // Close the chooser if another player's action took the pawn away.
+            if (ApplySyncedBoardSnapshot(replaySnapshot) && board.GetPawnAwaitingPromotion() == null) picker._Hide();
             _RefreshUI();
             if (replaySnapshot)
             {
@@ -1868,9 +1858,20 @@ namespace Emychess
         {
             VRCPlayerApi localPlayer = Networking.LocalPlayer;
             if (inProgress || startPositionSafetyPending || localPlayer == null ||
-                !isRegistered(localPlayer) || IsReplayAnalysisActive()) return;
+                !isRegistered(localPlayer)) return;
             if (Networking.IsOwner(gameObject)) ToggleGameModeOwner();
             else SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(ToggleGameModeOwner));
+        }
+
+        /// <summary>
+        /// Free Placement has no turns, so every change publishes the position itself.
+        /// Other clients rebuild their board from it and would undo the change otherwise.
+        /// </summary>
+        public void PublishFreePlacement()
+        {
+            Networking.SetOwner(Networking.LocalPlayer, gameObject);
+            UpdateBoardSnapshot();
+            RequestSerialization();
         }
 
         /// <summary>Start an empty setup position while keeping Free Placement active.</summary>
@@ -2293,6 +2294,14 @@ namespace Emychess
             return token;
         }
 
+        private bool IsSideToMoveInCheck()
+        {
+            Piece king = currentSide ? board.whiteKing : board.blackKing;
+            return king != null && king.gameObject.activeInHierarchy &&
+                   board.currentRules.isKingInCheck(king.GetVec(), board.grid, board,
+                       board.PawnThatDidADoublePushLastRound, currentSide);
+        }
+
         private bool ApplySan(string originalSan, bool white)
         {
             board._RegenerateGrid();
@@ -2302,6 +2311,7 @@ namespace Emychess
                 Piece king = white ? board.whiteKing : board.blackKing;
                 if (king == null) return false;
                 int targetX = san.Length == 3 ? 6 : 2;
+                if (Mathf.Abs(targetX - king.x) != 2) return false; // a plain king step
                 lastAppliedFromIndex = board.GridToIndex(king.x, king.y);
                 lastAppliedToIndex = board.GridToIndex(targetX, white ? 0 : 7);
                 bool moved = board.currentRules.Move(king, targetX, white ? 0 : 7, board) != 0;
@@ -2341,6 +2351,7 @@ namespace Emychess
             else if (first == 'R') { type = "rook"; cursor = 1; }
             else if (first == 'Q') { type = "queen"; cursor = 1; }
             else if (first == 'K') { type = "king"; cursor = 1; }
+            if (type == "pawn" && (toY == 0 || toY == 7) && promotionType == "") return false;
 
             int wantedFile = -1;
             int wantedRank = -1;
@@ -2387,14 +2398,15 @@ namespace Emychess
             return true;
         }
 
-        private bool FailPgnImport(string message)
+        /// <summary>Forgets the previous game: moves, result, history, score, captures and counters.</summary>
+        private void ResetGameRecord()
         {
-            importingPgn = false;
-            board._ResetBoard();
-            whiteScore = blackScore = 0;
-            currentSide = true;
-            inProgress = false;
             hasLastMove = false;
+            drawOfferSide = 0;
+            whiteScore = blackScore = 0;
+            whiteGraveyard = "";
+            blackGraveyard = "";
+            pendingSan = "";
             pgnMoveText = "";
             pgnResult = "*";
             pgnWhiteName = "";
@@ -2403,9 +2415,18 @@ namespace Emychess
             replayPlyCount = 0;
             replayFenHistory = "";
             replayMoveHistory = "";
-            pendingSan = "";
+            replayClockHistory = "";
             halfmoveClock = 0;
             fullmoveNumber = 1;
+        }
+
+        private bool FailPgnImport(string message)
+        {
+            importingPgn = false;
+            ResetGameRecord();
+            board._ResetBoard();
+            currentSide = true;
+            inProgress = false;
             UpdateBoardSnapshot();
             _RefreshUI();
             RequestSerialization();
@@ -2421,21 +2442,16 @@ namespace Emychess
             importingPgn = true;
             anarchy = false;
             board.currentRules.SetAnarchy(false);
+            // Clear the last result and history first: while they are set, moves
+            // count as replay analysis and captures are not recorded.
+            gameOverMessage._Reset();
+            picker._Hide();
+            ResetGameRecord();
             board._ResetBoard();
-            whiteScore = blackScore = 0;
             currentSide = true;
             inProgress = true;
-            hasLastMove = false;
-            pgnMoveText = "";
-            pgnResult = ExtractPgnTag(pgn, "Result");
-            if (!IsPgnResult(pgnResult)) pgnResult = "*";
             pgnWhiteName = ExtractPgnTag(pgn, "White");
             pgnBlackName = ExtractPgnTag(pgn, "Black");
-            replayFenHistory = "";
-            replayMoveHistory = "";
-            replayClockHistory = "";
-            halfmoveClock = 0;
-            fullmoveNumber = 1;
 
             board._RegenerateGrid();
             replayFenHistory = board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
@@ -2453,8 +2469,11 @@ namespace Emychess
                 if (dot >= 0) token = token.Substring(dot + 1);
                 if (token == "") continue;
                 if (token == "e.p." || token == "ep") continue;
-                if (IsPgnResult(token)) { pgnResult = token; break; }
+                // The imported position is a playable starting point, so its
+                // historical result no longer applies.
+                if (IsPgnResult(token)) break;
                 token = CanonicalSan(token);
+                int piecesBefore = board.GetPieceCount();
                 if (!ApplySan(token, side))
                 {
                     return FailPgnImport("Invalid PGN at ply " + (ply + 1) + ": " + token);
@@ -2465,9 +2484,14 @@ namespace Emychess
                     pgnMoveText += (ply / 2 + 1).ToString() + ". " + token;
                 }
                 else pgnMoveText += " " + token;
+                bool pawnMove = token[0] >= 'a' && token[0] <= 'h';
+                bool capture = board.GetPieceCount() < piecesBefore;
+                halfmoveClock = pawnMove || capture ? 0 : halfmoveClock + 1;
+                if (!side) fullmoveNumber++;
                 side = !side;
                 currentSide = side;
                 replayFenHistory += "|" + board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
+                replayClockHistory += "|" + GetClockSnapshot();
                 replayMoveHistory += lastAppliedFromIndex + "," + lastAppliedToIndex + ";";
                 ply++;
             }
@@ -2475,21 +2499,17 @@ namespace Emychess
             {
                 return FailPgnImport("Invalid PGN: no moves found.");
             }
-            currentSide = side;
-            fullmoveNumber = ply / 2 + 1;
             replayPlyCount = ply;
             replayPly = ply;
-            // An imported PGN is a playable starting point. Its historical
-            // result no longer applies once players continue from the position.
-            pgnResult = "*";
-            inProgress = true;
-            gameOverMessage._Reset();
             // Fill empty seats with the importer so the position is immediately
             // playable even when they imported it alone. Existing players keep
             // their seats, so a two-player table continues normally.
             if (!isWhiteRegistered) _RegisterPlayer(true);
             if (!isBlackRegistered) _RegisterPlayer(false);
             RestoreReplayIndicator(replayPly);
+            // Nobody can continue from checkmate, stalemate or a dead position.
+            int endState = board._CheckIfGameOver(currentSide, IsSideToMoveInCheck());
+            if (endState != 0) gameOverMessage._SetGameOverMessage(endState, !currentSide);
             importingPgn = false;
             UpdateBoardSnapshot();
             board._RefreshPositionIndicators();
@@ -2714,10 +2734,7 @@ namespace Emychess
                 beforePiece.ToLower() == "p" && afterPiece.ToLower() != "p")
                 SendCustomNetworkEvent(NetworkEventTarget.All, nameof(PlayPromotionSfx));
 
-            Piece currentKing = currentSide ? board.whiteKing : board.blackKing;
-            if (currentKing != null && currentKing.gameObject.activeInHierarchy &&
-                board.currentRules.isKingInCheck(currentKing.GetVec(), board.grid, board,
-                    board.PawnThatDidADoublePushLastRound, currentKing.white))
+            if (IsSideToMoveInCheck())
                 SendCustomNetworkEvent(NetworkEventTarget.All, nameof(PlayCheckSfx));
         }
 
@@ -2728,6 +2745,11 @@ namespace Emychess
             int targetPly = Mathf.Clamp(requestedPly, 0, replayPlyCount);
             string[] snapshots = replayFenHistory.Split('|');
             if (targetPly >= snapshots.Length) return false;
+            if (!IsReplayAnalysisActive() && board.GetPawnAwaitingPromotion() != null)
+            {
+                SetLogText("Finish the promotion first.");
+                return false;
+            }
             Networking.SetOwner(Networking.LocalPlayer, gameObject);
             int previousPly = replayPly;
 
@@ -2790,7 +2812,8 @@ namespace Emychess
         private string GetOpeningSequence()
         {
             string sequence = "";
-            string[] tokens = pgnMoveText.Split(' ');
+            // Clock notes such as { [%clk 0:05:00] } are not part of the opening.
+            string[] tokens = CleanPgnMovetext(pgnMoveText).Split(' ');
             foreach (string rawToken in tokens)
             {
                 string token = rawToken.Trim();
@@ -2814,6 +2837,7 @@ namespace Emychess
         private void DetectOpeningSfx()
         {
             if (!enableOpeningSfx || importingPgn || anarchy || pgnMoveText == "") return;
+            if (replayPlyCount >= LongestOpeningPlies) return; // counts the plies before this move
             string s = GetOpeningSequence();
 
             if (MatchOpening(s, "e4 e5 Nf3 Nc6 Bb5", 1, "Ruy Lopez")) return;
@@ -2987,7 +3011,9 @@ namespace Emychess
                 EndGameInternal(true);
                 return;
             }
-            timer._SwitchSide();
+            // An offer lapses once the invited opponent answers with a move.
+            if (drawOfferSide == (currentSide ? 1 : 2)) drawOfferSide = 0;
+            if (automatedTimer) timer._SwitchSide();
             bool checkedKing = false;
             bool checkmate = false;
             if (!board.currentRules.anarchy)
@@ -3178,10 +3204,13 @@ namespace Emychess
                 replayPlyCount <= 0 || replayFenHistory == "" || replayPly != replayPlyCount) return;
 
             string[] snapshots = replayFenHistory.Split('|');
-            int targetPly = replayPlyCount - 1;
+            // A pawn waiting for its promotion is not a recorded ply yet, so only
+            // that unfinished move is taken back.
+            bool promotionPending = board.GetPawnAwaitingPromotion() != null;
+            int targetPly = promotionPending ? replayPlyCount : replayPlyCount - 1;
             if (targetPly < 0 || replayPlyCount >= snapshots.Length) return;
 
-            string currentFen = snapshots[replayPlyCount];
+            string currentFen = board.GetPiecePlacement();
             string targetFen = snapshots[targetPly];
             Networking.SetOwner(localPlayer, gameObject);
             importingPgn = true;
@@ -3198,8 +3227,9 @@ namespace Emychess
             string[] moves = replayMoveHistory == "" ? new string[0] : replayMoveHistory.Split(';');
             replayMoveHistory = JoinHistory(moves, targetPly, ";");
             if (replayMoveHistory != "") replayMoveHistory += ";";
-            TrimLastPgnMove();
+            if (!promotionPending) TrimLastPgnMove();
             RestoreClockForUndo(targetPly);
+            picker._Hide();
 
             replayPlyCount = targetPly;
             replayPly = targetPly;
@@ -3296,14 +3326,15 @@ namespace Emychess
 
         private void RestoreCapturedStateForUndo(string currentFen, string targetFen)
         {
-            string symbols = "PNBRQpnbrq";
-            string[] typeList = "pawn,knight,bishop,rook,queen,pawn,knight,bishop,rook,queen".Split(',');
-            for (int i = 0; i < symbols.Length; i++)
+            // Only the opponent of the side that moved can have lost a piece. The
+            // mover's own pawn also reappears when a promotion is taken back.
+            bool capturedWhite = targetFen.Split(' ')[1] == "b";
+            string symbols = capturedWhite ? "P,N,B,R,Q" : "p,n,b,r,q";
+            foreach (string symbol in symbols.Split(','))
             {
-                string symbol = symbols.Substring(i, 1);
                 if (CountFenSymbol(targetFen, symbol) > CountFenSymbol(currentFen, symbol))
                 {
-                    RestoreCapturedPiece(typeList[i], i < 5);
+                    RestoreCapturedPiece(ReplaySymbolType(symbol), capturedWhite);
                     return;
                 }
             }
@@ -3327,12 +3358,18 @@ namespace Emychess
             replayClockHistory = JoinHistory(clocks, targetPly + 1, "|");
         }
 
-        /// <summary>Run the same lifecycle as End Game followed by Start Game.</summary>
+        /// <summary>Ends the game and starts a new one with the same players and time control.</summary>
         [PublicAPI] public void _ResetGame()
         {
             VRCPlayerApi localPlayer = Networking.LocalPlayer;
             if (!inProgress || localPlayer == null || !isRegistered(localPlayer)) return;
+            string[] startingClock = replayClockHistory.Split('|')[0].Split(',');
             EndGameInternal(false);
+            if (startingClock.Length >= 2)
+            {
+                timer._SetTime(int.Parse(startingClock[0]) / 1000f, true);
+                timer._SetTime(int.Parse(startingClock[1]) / 1000f, false);
+            }
             _StartGame();
         }
 
@@ -3362,26 +3399,12 @@ namespace Emychess
             if (secondaryPgnPanel != null) secondaryPgnPanel.SetActive(false);
             inProgress = false;
             currentSide=true;
-            hasLastMove = false;
-            drawOfferSide = 0;
+            ResetGameRecord();
             board._ResetBoard();
-            whiteScore = blackScore = 0;
-            pgnMoveText = "";
-            pgnResult = "*";
-            pgnWhiteName = "";
-            pgnBlackName = "";
-            replayPly = 0;
-            replayPlyCount = 0;
             detectedOpeningSfxIndex = 0;
             lastPlayedOpeningSfxIndex = 0;
-            halfmoveClock = 0;
-            fullmoveNumber = 1;
             board._RegenerateGrid();
             replayFenHistory = board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
-            replayMoveHistory = "";
-            whiteGraveyard = "";
-            blackGraveyard = "";
-            pendingSan = "";
             gameOverMessage._Reset();
             if (timer.isStarted) { timer._ResetTimer(0); }
             startPositionSafetyPending = true;

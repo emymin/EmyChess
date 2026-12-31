@@ -488,7 +488,7 @@ namespace Emychess.GameRules
                 }
                 if (movedPiece.type == "pawn" && Mathf.Abs(y - movedPiece.y) == 2)
                 {
-                    board.PawnThatDidADoublePushLastRound = movedPiece; //NOTICE, to have it be synced I also do the same check in the Piece refresh function (won't be synced for those who join right after this move, but it's fine)
+                    board.PawnThatDidADoublePushLastRound = movedPiece; // other clients read it from the en passant field of the synced FEN
                 }
                 else
                 {
@@ -506,6 +506,41 @@ namespace Emychess.GameRules
             }
             
         }
+        /// <summary>
+        /// Whether a side can never give checkmate, however badly the opponent plays.
+        /// Both sides: dead position (FIDE 5.2.2). Winner on time: draw instead (FIDE 6.9).
+        /// </summary>
+        public bool HasInsufficientMaterial(bool white, Board board)
+        {
+            int ownKnights = 0;
+            int ownBishops = 0;
+            int lightBishops = 0;
+            int darkBishops = 0;
+            bool pawnOrKnightOnBoard = false;
+            bool opponentCanBlockOwnKing = false;
+            foreach (Piece piece in board.GetAllPieces())
+            {
+                bool own = piece.white == white;
+                string type = piece.type;
+                if (type == "king") continue;
+                if (own && (type == "pawn" || type == "rook" || type == "queen")) return false;
+
+                if (type == "pawn" || type == "knight") pawnOrKnightOnBoard = true;
+                if (type == "bishop")
+                {
+                    if ((piece.x + piece.y) % 2 == 0) darkBishops++;
+                    else lightBishops++;
+                }
+
+                if (!own) { if (type != "queen") opponentCanBlockOwnKing = true; }
+                else if (type == "knight") ownKnights++;
+                else ownBishops++;
+            }
+            if (ownKnights > 0) return ownKnights == 1 && ownBishops == 0 && !opponentCanBlockOwnKing;
+            if (ownBishops > 0) return (lightBishops == 0 || darkBishops == 0) && !pawnOrKnightOnBoard;
+            return true;
+        }
+
         /// <summary>
         /// Resets the board with all pieces in the correct starting positions
         /// </summary>

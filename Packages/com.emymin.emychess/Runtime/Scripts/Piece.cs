@@ -63,11 +63,6 @@ namespace Emychess
 
         #endregion
 
-        private int previousX;
-        private int previousY;
-        private bool justMoved;
-
-
         private Renderer pieceRenderer;
         /// <summary>
         /// The currently legal moves that the piece can make, the DefaultRules behaviour generates them
@@ -125,20 +120,10 @@ namespace Emychess
                 SetGrabbable(false);
             }
 
-            if (type == "pawn")
-            {
-                if (Mathf.Abs(previousY - y) == 2) //NOTE, for new joiners this is gonna be incorrect, but it's fine
-                {
-                    board.PawnThatDidADoublePushLastRound = this;
-                }
-            }
-
             //set the correct transform for the piece on the board
             transform.localPosition = new Vector3(-(x + .5f), 0, -(y + .5f));
             transform.localRotation = white ? Quaternion.identity : Quaternion.identity * Quaternion.Euler(0, 180f, 0);
             _ApplyBoardScaleCompensation(board.chessManager.boardScale);
-            previousX = x;
-            previousY = y;
 
             if (pieceRenderer == null) { pieceRenderer = GetComponent<Renderer>(); }
             RefreshPieceMaterial();
@@ -253,19 +238,6 @@ namespace Emychess
             SendCustomEventDelayedFrames(nameof(_RequestSerialization), 20); //is this a bug? race condition? I honestly have no clue, but if I don't delay this, it just doesn't sync correctly when spawning a lot of pieces. EVEN FOR LATER JOINERS, HOW????
         }
 
-        /// <summary>
-        /// Get the piece value based on the chess piece relative value system
-        /// </summary>
-        /// <returns></returns>
-        public int GetValue()
-        {
-            if (type == "pawn") return 1;
-            if (type == "bishop" || type == "knight") return 3;
-            if (type == "rook") return 5;
-            if (type == "queen") return 9;
-            return 0;
-        }
-
         public void _Capture()
         {
             if (pickup.IsHeld) { pickup.Drop(); }
@@ -273,7 +245,7 @@ namespace Emychess
             if (!replayAnalysis) board.chessManager.RecordCapturedPiece(type, white);
             if (replayAnalysis) _ReturnToPoolLocal();
             else _ReturnToPool();
-            if (!replayAnalysis) board.chessManager.AddScore(GetValue(), !white);
+            if (!replayAnalysis) board.chessManager.AddScore(board.chessManager.GetPieceValue(type), !white);
         }
 
         /// <summary>Hides this pooled piece locally while replay uses manager FEN as authority.</summary>
@@ -428,11 +400,12 @@ namespace Emychess
                 board._RefreshPositionIndicators();
                 return;
             }
-            if (!board.currentRules.anarchy && !replayAnalysis &&
-                white != board.chessManager.currentSide)
+            if (!board.currentRules.anarchy && (board.GetPawnAwaitingPromotion() != null ||
+                (!replayAnalysis && white != board.chessManager.currentSide)))
             {
                 // Reject a stale click/drop if the network turn advanced after
-                // this piece was selected or picked up.
+                // this piece was selected or picked up, and a second move while
+                // the current one still waits for its promotion.
                 _SetPosition(x, y);
                 board.chessManager._RefreshUI();
                 board._RefreshPositionIndicators();
@@ -462,7 +435,11 @@ namespace Emychess
                     SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, nameof(PieceCapturedAudio));
                 }
 
-                if (!board.currentRules.anarchy)
+                if (board.currentRules.anarchy)
+                {
+                    board.chessManager.PublishFreePlacement();
+                }
+                else
                 {
                     if (type == "pawn" && (white ? y == 7 : y == 0))
                     {
@@ -502,6 +479,7 @@ namespace Emychess
                 {
                     if (movex<-3||movex>11||movey<-3||movey>11){
                         _Capture();
+                        board.chessManager.PublishFreePlacement();
                         return;
                     }
                 }

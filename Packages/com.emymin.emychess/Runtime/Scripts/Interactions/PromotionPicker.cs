@@ -74,7 +74,11 @@ namespace Emychess.Interactions
         public void PromoteTo(string type)
         {
             // A pawn is not a valid promotion result.
-            if (type == "pawn" || targetPiece == null || !targetPiece.gameObject.activeInHierarchy) return;
+            if (type == "pawn") return;
+            // Ask the board: an Undo or a rebuilt position may have replaced the
+            // pawn this chooser was opened for.
+            targetPiece = board.GetPawnAwaitingPromotion();
+            if (targetPiece == null) { _Hide(); return; }
             if (board.GetPiecesAvailableCount(type) > 0 )
             {
                 int x = targetPiece.x;
