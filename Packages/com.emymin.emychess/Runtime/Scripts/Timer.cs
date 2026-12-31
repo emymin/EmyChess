@@ -26,28 +26,15 @@ namespace Emychess
         [UdonSynced][HideInInspector]
         public bool isCurrentSideWhite;
         [UdonSynced][HideInInspector]
-        public byte moves;
-        [UdonSynced][HideInInspector]
         public float incrementSeconds;
 
         public ChessManager chessManager;
-        public Text displayBlack;
-        public Text millisecondsDisplayBlack;
         public Text displayWhite;
-        public Text millisecondsDisplayWhite;
-        public Text displayMoves;
+        public Text displayBlack;
+        [Tooltip("Green bars that shrink from full width as the time runs out.")]
+        public RectTransform timeLeftWhite;
+        public RectTransform timeLeftBlack;
         public Text incrementDisplay;
-        public Button incrementButton;
-        public Text compactWhiteIncrementDisplay;
-        public Text compactBlackIncrementDisplay;
-        public Button compactWhiteIncrementButton;
-        public Button compactBlackIncrementButton;
-        public Button whitePresetButton;
-        public Button blackPresetButton;
-        public Text whitePresetLabel;
-        public Text blackPresetLabel;
-        public TimerButton whiteButton;
-        public TimerButton blackButton;
 
         [Header("Performance")]
         [Tooltip("Clock UI update rate while running. The clock value still uses Time.time, so throttling does not reduce accuracy.")]
@@ -60,6 +47,8 @@ namespace Emychess
         
 
         private float startingTime;
+        private float startingTimeWhite;
+        private float startingTimeBlack;
         private float startedCountingDownTime;
         private bool minuteWarnedWhite;
         private bool minuteWarnedBlack;
@@ -67,51 +56,46 @@ namespace Emychess
         private bool tenSecondWarnedBlack;
         private float nextOwnerDisplayRefreshTime;
         
-        /// <summary>
-        /// Formats the time to hours:minutes:seconds milliseconds
-        /// </summary>
-        /// <param name="time"></param>
-        /// <returns></returns>
+        /// <summary>Formats a clock as 6:51, 1:05:00 or, below ten seconds, 9.4.</summary>
         public string GetTimeString(float time)
         {
-            TimeSpan timeSpan = TimeSpan.FromSeconds(time);
-            string timeText = string.Format("{0:D2}:{1:D2}:{2:D2} {3:D3}", timeSpan.Days * 24 + timeSpan.Hours, timeSpan.Minutes, timeSpan.Seconds,timeSpan.Milliseconds);
-            return timeText;
+            if (timeWhite <= 0f && timeBlack <= 0f) return "--:--"; // no time control
+            int total = (int)time;
+            if (time > 0f && total < 10) return total + "." + (int)(time * 10f) % 10;
+            string seconds = (total % 60).ToString("D2");
+            if (total < 3600) return total / 60 + ":" + seconds;
+            return total / 3600 + ":" + (total / 60 % 60).ToString("D2") + ":" + seconds;
+        }
 
+        /// <summary>Tells the clock what a full bar means for the current game, zero when no game is running.</summary>
+        public void _SetStartingTimes(float white, float black)
+        {
+            startingTimeWhite = white;
+            startingTimeBlack = black;
+            _RefreshDisplay();
+        }
+
+        private float GetTimeLeft(float time, float fullTime)
+        {
+            return fullTime <= 0f ? 1f : Mathf.Clamp01(time / fullTime);
+        }
+
+        private Color GetDigitColor(float time, bool isRunning)
+        {
+            if (time > 0f && time <= 10f) return new Color(1f, 0.32f, 0.28f, 1f);
+            return isRunning || !isStarted ? new Color(0.58f, 0.95f, 0.95f, 1f) : new Color(0.36f, 0.56f, 0.57f, 1f);
         }
 
         public void _RefreshDisplay()
         {
-            string[] timeBlackStrings = GetTimeString(timeBlack).Split(' ');
-            string[] timeWhiteStrings = GetTimeString(timeWhite).Split(' ');
-            displayBlack.text = timeBlackStrings[0];
-            displayWhite.text = timeWhiteStrings[0];
-            millisecondsDisplayBlack.text = timeBlackStrings[1];
-            millisecondsDisplayWhite.text = timeWhiteStrings[1];
-            displayMoves.text = moves.ToString("D3");
-            if (incrementDisplay != null)
-                incrementDisplay.text = "INCREMENT +" + Mathf.RoundToInt(incrementSeconds) + "s";
-            string compactIncrement = "INCREMENT +" + Mathf.RoundToInt(incrementSeconds) + "s";
-            if (compactWhiteIncrementDisplay != null) compactWhiteIncrementDisplay.text = compactIncrement;
-            if (compactBlackIncrementDisplay != null) compactBlackIncrementDisplay.text = compactIncrement;
-            bool clockSetupAllowed = !isStarted && (chessManager == null || !chessManager.inProgress);
-            if (incrementButton != null) incrementButton.interactable = clockSetupAllowed;
-            if (compactWhiteIncrementButton != null) compactWhiteIncrementButton.interactable = clockSetupAllowed;
-            if (compactBlackIncrementButton != null) compactBlackIncrementButton.interactable = clockSetupAllowed;
-            if (whitePresetButton != null) whitePresetButton.interactable = clockSetupAllowed;
-            if (blackPresetButton != null) blackPresetButton.interactable = clockSetupAllowed;
-            if (whitePresetLabel != null) whitePresetLabel.text = "WHITE  " + GetPresetTimeString(timeWhite);
-            if (blackPresetLabel != null) blackPresetLabel.text = "BLACK  " + GetPresetTimeString(timeBlack);
-            Color lcdDigit = new Color(0.07843f, 0.17255f, 0.27059f, 1f); // #142C45
-            Color criticalDigit = new Color(0.77647f, 0.23922f, 0.29020f, 1f); // #C63D4A
-            Color blackColor = timeBlack <= 10f && timeBlack > 0f ? criticalDigit : lcdDigit;
-            Color whiteColor = timeWhite <= 10f && timeWhite > 0f ? criticalDigit : lcdDigit;
-            displayBlack.color = blackColor;
-            millisecondsDisplayBlack.color = blackColor;
-            displayWhite.color = whiteColor;
-            millisecondsDisplayWhite.color = whiteColor;
-            whiteButton.SetRaised(isCurrentSideWhite);
-            blackButton.SetRaised(!isCurrentSideWhite);
+            displayWhite.text = GetTimeString(timeWhite);
+            displayBlack.text = GetTimeString(timeBlack);
+            displayWhite.color = GetDigitColor(timeWhite, isCurrentSideWhite);
+            displayBlack.color = GetDigitColor(timeBlack, !isCurrentSideWhite);
+            // The bars shrink towards each player's own end of the clock.
+            timeLeftWhite.anchorMin = new Vector2(1f - GetTimeLeft(timeWhite, startingTimeWhite), 0f);
+            timeLeftBlack.anchorMax = new Vector2(GetTimeLeft(timeBlack, startingTimeBlack), 1f);
+            incrementDisplay.text = incrementSeconds < 1f ? "No increment" : "+" + Mathf.RoundToInt(incrementSeconds) + "s per move";
         }
         public override void OnDeserialization()
         {
@@ -162,35 +146,6 @@ namespace Emychess
             return successwhite && successblack;
         }
 
-        public void _AddTime(float time)
-        {
-            if (!isStarted)
-            {
-                _SetTime(timeWhite + time, true);
-                _SetTime(timeBlack + time, false);
-            }
-        }
-        [PublicAPI] public void _Add30s()
-        {
-            _AddTime(30);
-        }
-        [PublicAPI] public void _Add1m()
-        {
-            _AddTime(60);
-        }
-        [PublicAPI] public void _Add15m()
-        {
-            _AddTime(60 * 15);
-        }
-
-        private string GetPresetTimeString(float seconds)
-        {
-            int total = Mathf.RoundToInt(seconds);
-            int minutes = total / 60;
-            int remainingSeconds = total % 60;
-            return minutes.ToString("D2") + ":" + remainingSeconds.ToString("D2");
-        }
-
         private float NextPreset(float current)
         {
             if (current < 60f) return 60f;
@@ -199,7 +154,7 @@ namespace Emychess
             if (current < 600f) return 600f;
             if (current < 900f) return 900f;
             if (current < 1800f) return 1800f;
-            return 60f;
+            return 0f; // no time control
         }
 
         [PublicAPI] public void _CycleWhitePreset()
@@ -255,7 +210,6 @@ namespace Emychess
                 isCurrentSideWhite = white;
                 startedCountingDownTime = Time.time;
                 startingTime = white ? timeWhite : timeBlack;
-                if (moves < 255) { moves++; }
                 isStarted = true;
             }
             _RefreshDisplay();
@@ -267,14 +221,8 @@ namespace Emychess
             tenSecondWarnedWhite = tenSecondWarnedBlack = false;
             _SetTimeBothSides(time);
             isStarted = false;
-            moves = 0;
             isCurrentSideWhite = true;
             _RefreshDisplay();
-        }
-        [PublicAPI] public void _ResetTimerEvent()
-        {
-            if (chessManager != null && chessManager.inProgress) return;
-            _ResetTimer(0);
         }
         /// <summary>
         /// Switches the currently counting down side
@@ -341,7 +289,7 @@ namespace Emychess
             float newTime = startingTime - (Time.time - startedCountingDownTime);
             CheckTimeWarnings(previousTime, newTime, isCurrentSideWhite);
             bool success = _SetTime(newTime, isCurrentSideWhite);
-            if (!success && newTime <= 0 && chessManager.automatedTimer && chessManager.inProgress)
+            if (!success && newTime <= 0 && chessManager.inProgress)
             {
                 _SetTime(0f, isCurrentSideWhite);
                 isStarted = false;

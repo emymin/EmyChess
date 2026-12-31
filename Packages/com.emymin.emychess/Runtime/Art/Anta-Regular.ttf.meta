@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 91396669a6d5bff4c89d4aea6324790e
+guid: 6b0c1e1f0a5d4c5f9d1f2b7a83c4e6d1
 TrueTypeFontImporter:
   externalObjects: {}
   serializedVersion: 4
@@ -8,10 +8,11 @@ TrueTypeFontImporter:
   characterSpacing: 0
   characterPadding: 1
   includeFontData: 1
-  fontName: Open 24 Display St
+  fontName: Anta
   fontNames:
-  - Open 24 Display St
-  fallbackFontReferences: []
+  - Anta
+  fallbackFontReferences:
+  - {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
   customCharacters: 
   fontRenderingMode: 0
   ascentCalculationMode: 1

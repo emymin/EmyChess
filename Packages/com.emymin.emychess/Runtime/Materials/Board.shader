@@ -5,6 +5,7 @@ Shader "EmyChess/Board"
         _Color1 ("Color 1", Color) = (0,0,0,1)
         _Color2("Color 2",Color)=(1,1,1,1)
         _Indicator1("Legal Moves Indicator Color",Color)=(0.61176,0.68627,0.53333,1)
+        _LegalFillColor("Legal Moves Square Fill",Color)=(0.08,0.27,0.14,0.72)
         _Indicator2("Check Indicator Color",Color)=(0.77647,0.23922,0.29020,1)
         _CheckFillColor("Check Square Fill",Color)=(0.47843,0.12549,0.17255,0.35)
         _CheckInnerBorderColor("Check Inner Border",Color)=(0.66275,0.18431,0.24314,0.85)
@@ -44,6 +45,7 @@ Shader "EmyChess/Board"
         fixed4 _Color1;
         fixed4 _Color2;
         fixed4 _Indicator1;
+        fixed4 _LegalFillColor;
         fixed4 _Indicator2;
         fixed4 _CheckFillColor;
         fixed4 _CheckInnerBorderColor;
@@ -225,6 +227,7 @@ Shader "EmyChess/Board"
                 float legalFrame = SoftLine(squareEdgeDistance, 0.007, pixel);
                 float legalAura = SoftLine(squareEdgeDistance, 0.040, pixel * 1.35);
                 float cornerMask = smoothstep(0.30, 0.40, min(abs(squareUV.x), abs(squareUV.y)));
+                c.rgb = lerp(c.rgb, _LegalFillColor.rgb, _LegalFillColor.a);
                 c.rgb = lerp(c.rgb, _Indicator1.rgb,
                              legalFrame * 0.76 + legalAura * 0.045 + legalFrame * cornerMask * 0.16);
                 emission += _Indicator1.rgb *

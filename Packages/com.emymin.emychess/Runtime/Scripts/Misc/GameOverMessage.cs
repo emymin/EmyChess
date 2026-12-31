@@ -18,80 +18,50 @@ namespace Emychess.Misc
         [UdonSynced][HideInInspector]
         public bool winningSide;
         public ChessManager chessManager;
-        public Text titleMessage;
-        public Text statusMessage;
+        [Tooltip("The sign above the clock. Everyone sees it.")]
         public GameObject uiParent;
-        public Text secondaryTitleMessage;
-        public Text secondaryStatusMessage;
-        public GameObject secondaryUiParent;
-        [Tooltip("Old always-visible game-over panel. Kept disabled; event notifications use uiParent instead.")]
-        public GameObject legacyUiParent;
+        public Text statusMessage;
 
         public void _Refresh()
         {
             bool isGameOver = gameOverState != 0;
-            VRCPlayerApi localPlayer = Networking.LocalPlayer;
-            bool localIsWhite = localPlayer != null && chessManager != null && chessManager.GetPlayer(true) == localPlayer;
-            bool localIsBlack = localPlayer != null && chessManager != null && chessManager.GetPlayer(false) == localPlayer;
-            if (legacyUiParent != null) legacyUiParent.SetActive(false);
-            // Each result popup is local to the player seated on that side.
-            // Spectators and the opponent's panel do not receive this popup.
-            if (uiParent != null) uiParent.SetActive(isGameOver && localIsWhite);
-            if (secondaryUiParent != null) secondaryUiParent.SetActive(isGameOver && localIsBlack);
+            uiParent.SetActive(isGameOver);
             if (isGameOver)
             {
                 VRCPlayerApi winningPlayer = chessManager == null ? null : chessManager.GetPlayer(winningSide);
                 string winningPlayerName = winningPlayer == null ? (winningSide ? "White" : "Black") : winningPlayer.displayName;
                 string message = "";
-                string title = "GAME OVER";
                 switch (gameOverState)
                 {
-                    case 1: 
-                        title = "CHECKMATE";
-                        message = winningPlayerName + " wins";
+                    case 1:
+                        message = winningPlayerName + " won by checkmate!";
                         break;
-                    case 2: 
-                        title = "STALEMATE";
-                        message = "Draw - no legal moves";
+                    case 2:
+                        message = "Draw by stalemate";
                         break;
                     case 3:
-                        title = "TIME'S UP";
-                        message = winningPlayerName + " wins";
+                        message = winningPlayerName + " won on time!";
                         break;
                     case 4:
-                        VRCPlayerApi resignedPlayer = chessManager == null ? null : chessManager.GetPlayer(!winningSide);
-                        string resignedName = resignedPlayer == null ? (!winningSide ? "White" : "Black") : resignedPlayer.displayName;
-                        title = "RESIGNATION";
-                        message = winningPlayerName + " wins - " + resignedName + " resigned";
+                        message = winningPlayerName + " won by resignation!";
                         break;
                     case 5:
-                        title = "DRAW";
                         message = "Draw by agreement";
                         break;
                     case 6:
-                        title = "DRAW";
                         message = "Draw by repetition";
                         break;
                     case 7:
-                        title = "DRAW";
-                        message = "Draw by 50-move rule";
+                        message = "Draw by the 50-move rule";
                         break;
                     case 8:
-                        title = "DRAW";
                         message = "Draw by insufficient material";
                         break;
                     default:
                         message = "ERROR, invalid game over state";
                         break;
                 }
-                if (titleMessage != null)
-                {
-                    titleMessage.text = title;
-                    statusMessage.text = message;
-                }
-                else statusMessage.text = title + "\n" + message;
-                if (secondaryTitleMessage != null) secondaryTitleMessage.text = title;
-                if (secondaryStatusMessage != null) secondaryStatusMessage.text = message;
+                statusMessage.text = message;
                 if (chessManager != null && chessManager.board != null) chessManager.board._AllPiecesUngrabbable();
             }
         }
@@ -131,7 +101,6 @@ namespace Emychess.Misc
         }
         public void Start()
         {
-            if (legacyUiParent != null) legacyUiParent.SetActive(false);
             if (Networking.IsMaster) { _Reset(); }
             else { _Refresh(); }
         }

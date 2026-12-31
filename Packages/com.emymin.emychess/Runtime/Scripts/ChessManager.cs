@@ -53,11 +53,6 @@ namespace Emychess
         public byte whiteScore;
         [UdonSynced] [HideInInspector]
         public byte blackScore;
-        /// <summary>
-        /// Whether to have the timer automatically switch side at the end of a turn, as well as having time running out be a game over state, toggle with <see cref="_ToggleAutoTimer"/>
-        /// </summary>
-        [UdonSynced][HideInInspector]
-        public bool automatedTimer;
         /// <summary>0: no offer, 1: white offered, 2: black offered.</summary>
         [UdonSynced][HideInInspector]
         public byte drawOfferSide;
@@ -89,82 +84,56 @@ namespace Emychess
         [UdonSynced][HideInInspector] public int boardRevision;
         [UdonSynced][HideInInspector] public bool boardInitialized;
         [HideInInspector] public float boardScale = 1f;
-        public InputField pgnInputField;
-        public InputField pgnOutputField;
-        public Text pgnOutputText;
+
+        [Header("Player edges: element 0 is White, element 1 is Black")]
+        public Text[] seatNames;
+        public Text[] seatStatuses;
+        public GameObject[] joinButtons;
+        public GameObject[] startButtons;
+        public GameObject[] leaveButtons;
+        public GameObject[] drawButtons;
+        public Text[] drawButtonLabels;
+        public GameObject[] resignButtons;
+        public GameObject[] rematchButtons;
+        public GameObject[] endGameButtons;
+        public GameObject[] drawPrompts;
+        public Text[] drawPromptLabels;
+
+        [Header("Clock side: one page of the floating screen shows at a time")]
+        public GameObject setupPanel;
+        public GameObject standardModeMarker;
+        public GameObject freePlacementMarker;
+        public GameObject clearBoardPanel;
+        public GameObject restartButton;
+        public Text restartLabel;
+
+        [Header("Replay and PGN page")]
+        public GameObject replayPanel;
         public Text replayStatusText;
+        public Slider replaySlider;
         public Button replayFirstButton;
         public Button replayPreviousButton;
         public Button replayNextButton;
         public Button replayLastButton;
         public GameObject pgnPanel;
-        public InputField secondaryPgnInputField;
-        public InputField secondaryPgnOutputField;
-        public Text secondaryPgnOutputText;
-        public GameObject secondaryPgnPanel;
-        public Text whiteGraveyardText;
-        public Text blackGraveyardText;
+        public InputField pgnInputField;
+        public InputField pgnOutputField;
+        public Text pgnOutputText;
+        [Tooltip("Messages for the player, such as why a PGN could not be read.")]
+        public Text logText;
 
-        [Header("Player-facing table UI")]
-        public GameObject legacyUiHolder;
-        public Text compactWhitePlayerLabel;
-        public Text compactBlackPlayerLabel;
-        public Text compactWhiteJoinLabel;
-        public Text compactBlackJoinLabel;
-        public Text compactWhiteStatusLabel;
-        public Text compactBlackStatusLabel;
-        public Button compactWhiteJoinButton;
-        public Button compactBlackJoinButton;
-        public Button compactMirrorWhiteJoinButton;
-        public Button compactMirrorBlackJoinButton;
-        public Text compactMirrorWhiteJoinLabel;
-        public Text compactMirrorBlackJoinLabel;
-        public Button compactWhiteStartButton;
-        public Button compactBlackStartButton;
-        public Button compactWhiteOfferDrawButton;
-        public Button compactBlackOfferDrawButton;
-        public Text compactWhiteOfferDrawLabel;
-        public Text compactBlackOfferDrawLabel;
-        public Button compactWhiteResignButton;
-        public Button compactBlackResignButton;
-        public Button compactWhiteUndoButton;
-        public Button compactBlackUndoButton;
-        public Button compactWhiteResetButton;
-        public Button compactBlackResetButton;
-        public Button compactWhiteEndGameButton;
-        public Button compactBlackEndGameButton;
-        public Text compactWhiteResetLabel;
-        public Text compactBlackResetLabel;
-        public Text compactWhiteEndGameLabel;
-        public Text compactBlackEndGameLabel;
-        [Tooltip("Seconds Reset or End Game must be held before it runs.")]
+        [Header("Menu page")]
+        public GameObject menuPanel;
+        public GameObject undoButton;
+        public GameObject endGameHoldButton;
+        public Text endGameHoldLabel;
+        public Text spectatorViewLabel;
+        public Slider boardScaleSlider;
+        public Text boardScaleLabel;
+        public Slider spectatorScaleSlider;
+        public Text spectatorScaleLabel;
+        [Tooltip("Seconds Restart or End game must be held before it runs.")]
         public float destructiveActionHoldDuration = 1.25f;
-        public GameObject whiteDrawPrompt;
-        public GameObject blackDrawPrompt;
-        public Text whiteDrawPromptText;
-        public Text blackDrawPromptText;
-        public Text compactWhiteReplayStatus;
-        public Text compactBlackReplayStatus;
-        public Button compactWhiteReplayFirstButton;
-        public Button compactWhiteReplayPreviousButton;
-        public Button compactWhiteReplayNextButton;
-        public Button compactWhiteReplayLastButton;
-        public Button compactBlackReplayFirstButton;
-        public Button compactBlackReplayPreviousButton;
-        public Button compactBlackReplayNextButton;
-        public Button compactBlackReplayLastButton;
-        public Text compactWhiteBoardScaleLabel;
-        public Text compactBlackBoardScaleLabel;
-        public Slider compactWhiteBoardScaleSlider;
-        public Slider compactBlackBoardScaleSlider;
-        public Text compactWhite2DScaleLabel;
-        public Text compactBlack2DScaleLabel;
-        public Slider compactWhite2DScaleSlider;
-        public Slider compactBlack2DScaleSlider;
-        public GameObject compactWhiteSettingsPanel;
-        public GameObject compactBlackSettingsPanel;
-        public Text compactWhiteSettingsLabel;
-        public Text compactBlackSettingsLabel;
 
         [Header("Local 2D spectator board")]
         public Image[] spectatorFrontSquares;
@@ -186,8 +155,6 @@ namespace Emychess
         public Text[] spectatorFrontRankLabels;
         public Text[] spectatorBackFileLabels;
         public Text[] spectatorBackRankLabels;
-        public Text compactWhite2DViewLabel;
-        public Text compactBlack2DViewLabel;
         public Sprite spectatorWhitePawn;
         public Sprite spectatorWhiteKnight;
         public Sprite spectatorWhiteBishop;
@@ -210,21 +177,20 @@ namespace Emychess
         private bool spectatorStateInitialized;
         private bool spectatorBlackAtBottom;
         private bool localSpectatorVisible;
-        private bool whiteSettingsVisible;
-        private bool blackSettingsVisible;
+        private bool menuVisible;
         private VRC_Pickup localSpectatorPickup;
 
         [Tooltip("Miniature captured-piece objects. Their names must start with P, N, B, R or Q.")]
         public GameObject[] whiteGraveyardPieces;
         public GameObject[] blackGraveyardPieces;
+        [Tooltip("Distance between captured pieces. They fill rows of eight.")]
+        public float graveyardSpacing = 0.95f;
 
         [Header("Board resize")]
         [Tooltip("The playable Board transform only. The wooden setting and clock stay fixed.")]
         public Transform boardScaleRoot;
-        public Slider boardScaleSlider;
         public float minimumBoardScale = 0.6f;
         public float maximumBoardScale = 1f;
-        public float boardScaleStep = 0.1f;
 
         [Header("SFX slots")]
         [Tooltip("One spatial AudioSource used for game-wide one-shot SFX.")]
@@ -317,9 +283,6 @@ namespace Emychess
         private Vector3 originalBoardLocalPosition;
         private Vector3 originalBoardWorldCenter;
         private Renderer cachedBoardRenderer;
-        private Transform cachedUIHolder;
-        private Vector3 originalUIHolderLocalScale;
-        private Vector3 originalUIHolderWorldPosition;
         private bool hasOriginalBoardScale;
         private bool boardScalePersistenceReady;
         private bool boardScaleChangedBeforeRestore;
@@ -358,40 +321,12 @@ namespace Emychess
 
 
         
-        public Text whitePlayerLabel;
-        public Text blackPlayerLabel;
-
-        public GameObject mainMenu;
-        public Text gameModeLabel;
-        public Text logText;
-        public Button startButton;
-        public Text whiteJoinLabel;
-        public Text blackJoinLabel;
-        public GameObject autoTimerCheckMark;
-        public GameObject openingSfxCheckMark;
-
-        public GameObject gameMenu;
-        public Text currentPlayerLabel;
-        public Text currentSideLabel;
-        public Text whiteScoreLabel;
-        public Text blackScoreLabel;
-        public Button endButton;
-        public Button resignButton;
-        public Button offerDrawButton;
-        public Text offerDrawButtonLabel;
-        public Button resetGameButton;
-        public Button freePlacementButton;
-        public Text freePlacementButtonLabel;
-        public Button clearBoardButton;
         public GameOverMessage gameOverMessage;
 
         [Header("Eval Bar")]
         [Tooltip("Image with type=Filled, method=Horizontal, origin=Left. 1=white, 0=black.")]
         public Image evalBarFill;
         public Text evalBarText;
-        [Tooltip("Player-facing copy of the evaluation bar for the opposite side of the table.")]
-        public Image secondaryEvalBarFill;
-        public Text secondaryEvalBarText;
         public int evalBarMaxRange = 15;
         [Tooltip("Seconds used to animate the bar to its new evaluation.")]
         public float evalBarAnimationDuration = 0.4f;
@@ -426,81 +361,14 @@ namespace Emychess
             VRCPlayerApi whitePlayer = GetPlayer(true);
             VRCPlayerApi blackPlayer = GetPlayer(false);
             VRCPlayerApi currentPlayer = GetPlayer(currentSide);
-            Piece currentKing = currentSide ? board.whiteKing : board.blackKing;
             bool isPlayerWhite = (localPlayer == whitePlayer);
             bool isPlayerBlack = (localPlayer == blackPlayer);
-            bool isPlayerTurn = (localPlayer == currentPlayer);
-            if (pgnPanel != null) pgnPanel.SetActive(replayModeVisible && isPlayerWhite);
-            if (secondaryPgnPanel != null) secondaryPgnPanel.SetActive(replayModeVisible && isPlayerBlack);
 
-            whitePlayerLabel.text = whitePlayer == null ? "-" : whitePlayer.displayName;
-            blackPlayerLabel.text = blackPlayer == null ? "-" : blackPlayer.displayName;
-
-            mainMenu.SetActive(!inProgress);
-            gameModeLabel.text = anarchy ? "Free Placement" : "Standard";
-            startButton.interactable = (whitePlayer != null && blackPlayer != null)&&isRegistered(Networking.LocalPlayer);
-            whiteJoinLabel.text = (isPlayerWhite) ? "Leave White" : "Join White";
-            blackJoinLabel.text = (isPlayerBlack) ? "Leave Black" : "Join Black";
-            autoTimerCheckMark.SetActive(automatedTimer);
-            if (openingSfxCheckMark != null) openingSfxCheckMark.SetActive(enableOpeningSfx);
-
-            gameMenu.SetActive(inProgress);
             // Cek apakah sedang melihat history di tengah pertandingan
             bool isViewingHistory = IsReplayAnalysisActive();
-            if (isViewingHistory)
-            {
-                currentPlayerLabel.text = "\u25C0 REPLAY " + replayPly + "/" + replayPlyCount + " \u25B6";
-                currentSideLabel.text = currentSide ? "(analysis: white)" : "(analysis: black)";
-            }
-            else
-            {
-                currentPlayerLabel.text = currentPlayer==null?"-":currentPlayer.displayName;
-                currentSideLabel.text = currentSide ? "(white)" : "(black)";
-            }
-            whiteScoreLabel.text = whiteScore.ToString();
-            blackScoreLabel.text = blackScore.ToString();
-            endButton.interactable = isRegistered(localPlayer);
-
             bool gameHasEnded = gameOverMessage != null && gameOverMessage.gameOverState != 0;
             bool localPlayerIsRegistered = isPlayerWhite || isPlayerBlack;
-            // Tombol resign/draw/reset hanya tampil untuk pemain yang terdaftar (local only)
-            if (resignButton != null)
-            {
-                resignButton.gameObject.SetActive(localPlayerIsRegistered);
-                resignButton.interactable = inProgress && !gameHasEnded && !isViewingHistory;
-            }
-            if (offerDrawButton != null)
-            {
-                offerDrawButton.gameObject.SetActive(localPlayerIsRegistered);
-                offerDrawButton.interactable = inProgress && !gameHasEnded && !isViewingHistory;
-            }
-            if (resetGameButton != null)
-            {
-                resetGameButton.gameObject.SetActive(localPlayerIsRegistered);
-                resetGameButton.interactable = inProgress && !isViewingHistory;
-            }
-            if (freePlacementButton != null)
-            {
-                freePlacementButton.gameObject.SetActive(localPlayerIsRegistered && !inProgress);
-                freePlacementButton.interactable = !startPositionSafetyPending;
-            }
-            if (freePlacementButtonLabel != null)
-                freePlacementButtonLabel.text = anarchy ? "FREE PLACEMENT: ON" : "FREE PLACEMENT: OFF";
-            if (clearBoardButton != null)
-            {
-                clearBoardButton.gameObject.SetActive(localPlayerIsRegistered && anarchy);
-                clearBoardButton.interactable = inProgress && !isViewingHistory;
-            }
-            if (offerDrawButtonLabel != null)
-            {
-                byte localSide = isPlayerWhite ? (byte)1 : isPlayerBlack ? (byte)2 : (byte)0;
-                if (drawOfferSide == 0 || localSide == 0) offerDrawButtonLabel.text = "OFFER DRAW";
-                else if (drawOfferSide == localSide) offerDrawButtonLabel.text = "CANCEL DRAW";
-                else offerDrawButtonLabel.text = "DRAW PENDING";
-            }
-
-            RefreshPlayerFacingUI(localPlayer, whitePlayer, blackPlayer, isPlayerWhite, isPlayerBlack,
-                gameHasEnded, isViewingHistory);
+            RefreshTableUI(localPlayer, localPlayerIsRegistered, gameHasEnded, isViewingHistory);
             UpdateSpectatorPlayerLabels();
 
             anarchyControls_black.SetActive(anarchy && inProgress && !gameHasEnded);
@@ -532,9 +400,6 @@ namespace Emychess
 
         private void _RefreshEvalBar()
         {
-            if (evalBarFill == null && secondaryEvalBarFill == null &&
-                evalBarText == null && secondaryEvalBarText == null) return;
-
             int whiteMat = 0;
             int blackMat = 0;
 
@@ -555,15 +420,13 @@ namespace Emychess
             float normalized = Mathf.Clamp((float)eval / clampMax, -1f, 1f);
             float fill = 0.5f + normalized * 0.5f;
 
-            if (evalBarFill != null || secondaryEvalBarFill != null)
-                SetEvalBarTarget(fill);
+            SetEvalBarTarget(fill);
 
             string displayValue;
             if (eval > 0) displayValue = "+" + eval;
             else if (eval < 0) displayValue = eval.ToString();
             else displayValue = "0";
-            if (evalBarText != null) evalBarText.text = displayValue;
-            if (secondaryEvalBarText != null) secondaryEvalBarText.text = displayValue;
+            evalBarText.text = displayValue;
             if (spectatorFrontEvalText != null) spectatorFrontEvalText.text = displayValue;
             if (spectatorBackEvalText != null) spectatorBackEvalText.text = displayValue;
         }
@@ -571,12 +434,9 @@ namespace Emychess
         private void SetEvalBarTarget(float target)
         {
             target = Mathf.Clamp01(target);
-            Image referenceFill = evalBarFill != null ? evalBarFill : secondaryEvalBarFill;
-            if (referenceFill == null) return;
-
             if (!evalBarAnimationInitialized)
             {
-                evalBarAnimationStart = referenceFill.fillAmount;
+                evalBarAnimationStart = evalBarFill.fillAmount;
                 evalBarAnimationTarget = evalBarAnimationStart;
                 evalBarAnimationInitialized = true;
             }
@@ -585,7 +445,7 @@ namespace Emychess
             // Only restart the curve when there is an actual new target.
             if (Mathf.Abs(target - evalBarAnimationTarget) < 0.0001f) return;
 
-            evalBarAnimationStart = referenceFill.fillAmount;
+            evalBarAnimationStart = evalBarFill.fillAmount;
             evalBarAnimationTarget = target;
             evalBarAnimationElapsed = 0f;
             evalBarAnimating = true;
@@ -601,7 +461,6 @@ namespace Emychess
         {
             amount = Mathf.Clamp01(amount);
             ApplyEvalBarFillToImage(evalBarFill, amount);
-            ApplyEvalBarFillToImage(secondaryEvalBarFill, amount);
             ApplyEvalBarFillToImage(spectatorFrontEvalFill, amount);
             ApplyEvalBarFillToImage(spectatorBackEvalFill, amount);
         }
@@ -639,7 +498,7 @@ namespace Emychess
                 }
             }
 
-            if (!evalBarAnimating || (evalBarFill == null && secondaryEvalBarFill == null)) return;
+            if (!evalBarAnimating) return;
 
             evalBarAnimationElapsed += Time.deltaTime;
             float t = Mathf.Clamp01(evalBarAnimationElapsed / evalBarAnimationDuration);
@@ -694,8 +553,8 @@ namespace Emychess
         {
             VRCPlayerApi whitePlayer = GetPlayer(true);
             VRCPlayerApi blackPlayer = GetPlayer(false);
-            string whiteName = whitePlayer == null ? "WHITE  -" : "WHITE  " + whitePlayer.displayName;
-            string blackName = blackPlayer == null ? "BLACK  -" : "BLACK  " + blackPlayer.displayName;
+            string whiteName = whitePlayer == null ? "White" : "White  " + whitePlayer.displayName;
+            string blackName = blackPlayer == null ? "Black" : "Black  " + blackPlayer.displayName;
             if (spectatorFrontWhiteName != null) spectatorFrontWhiteName.text = whiteName;
             if (spectatorFrontBlackName != null) spectatorFrontBlackName.text = blackName;
             if (spectatorBackWhiteName != null) spectatorBackWhiteName.text = whiteName;
@@ -795,12 +654,10 @@ namespace Emychess
 
         private void UpdateSpectatorControlLabels()
         {
-            string flipLabel = spectatorBlackAtBottom ? "FLIP: BLACK BOTTOM" : "FLIP: WHITE BOTTOM";
+            string flipLabel = spectatorBlackAtBottom ? "Black at bottom" : "White at bottom";
             if (spectatorFrontFlipLabel != null) spectatorFrontFlipLabel.text = flipLabel;
             if (spectatorBackFlipLabel != null) spectatorBackFlipLabel.text = flipLabel;
-            string viewLabel = localSpectatorVisible ? "2D VIEW ON" : "2D VIEW OFF";
-            if (compactWhite2DViewLabel != null) compactWhite2DViewLabel.text = viewLabel;
-            if (compactBlack2DViewLabel != null) compactBlack2DViewLabel.text = viewLabel;
+            spectatorViewLabel.text = localSpectatorVisible ? "2D board: on" : "2D board: off";
         }
 
         private void ConfigureLocalSpectatorPassThrough()
@@ -903,36 +760,21 @@ namespace Emychess
 
         private void RefreshReplayUI()
         {
-            string replayStatus = !replayModeVisible ? "PGN / REPLAY" :
-                replayPlyCount <= 0 ? "REPLAY -- / --" : "REPLAY " + replayPly + " / " + replayPlyCount;
-            if (replayStatusText != null) replayStatusText.text = replayStatus;
-            if (compactWhiteReplayStatus != null) compactWhiteReplayStatus.text = replayStatus;
-            if (compactBlackReplayStatus != null) compactBlackReplayStatus.text = replayStatus;
-            bool localPlayerCanControlReplay = isRegistered(Networking.LocalPlayer);
-            bool canGoBack = localPlayerCanControlReplay && replayModeVisible && replayPlyCount > 0 && replayPly > 0;
-            bool canGoForward = localPlayerCanControlReplay && replayModeVisible && replayPlyCount > 0 && replayPly < replayPlyCount;
-            if (replayFirstButton != null) replayFirstButton.interactable = canGoBack;
-            if (replayPreviousButton != null) replayPreviousButton.interactable = canGoBack;
-            if (replayNextButton != null) replayNextButton.interactable = canGoForward;
-            if (replayLastButton != null) replayLastButton.interactable = canGoForward;
-            if (compactWhiteReplayFirstButton != null) compactWhiteReplayFirstButton.interactable = canGoBack;
-            if (compactWhiteReplayPreviousButton != null) compactWhiteReplayPreviousButton.interactable = canGoBack;
-            if (compactWhiteReplayNextButton != null) compactWhiteReplayNextButton.interactable = canGoForward;
-            if (compactWhiteReplayLastButton != null) compactWhiteReplayLastButton.interactable = canGoForward;
-            if (compactBlackReplayFirstButton != null) compactBlackReplayFirstButton.interactable = canGoBack;
-            if (compactBlackReplayPreviousButton != null) compactBlackReplayPreviousButton.interactable = canGoBack;
-            if (compactBlackReplayNextButton != null) compactBlackReplayNextButton.interactable = canGoForward;
-            if (compactBlackReplayLastButton != null) compactBlackReplayLastButton.interactable = canGoForward;
-            SetLabelButtonInteractable(compactWhiteReplayStatus, localPlayerCanControlReplay);
-            SetLabelButtonInteractable(compactBlackReplayStatus, localPlayerCanControlReplay);
+            replayStatusText.text = replayPly + " / " + replayPlyCount;
+            // Go to zero first: lowering the maximum below the current value would fire the slider event.
+            replaySlider.SetValueWithoutNotify(0f);
+            replaySlider.maxValue = Mathf.Max(1, replayPlyCount);
+            replaySlider.SetValueWithoutNotify(replayPly);
+            bool canControl = isRegistered(Networking.LocalPlayer) && replayPlyCount > 0;
+            replaySlider.interactable = canControl;
+            replayFirstButton.interactable = canControl && replayPly > 0;
+            replayPreviousButton.interactable = canControl && replayPly > 0;
+            replayNextButton.interactable = canControl && replayPly < replayPlyCount;
+            replayLastButton.interactable = canControl && replayPly < replayPlyCount;
         }
 
         private void RefreshGraveyardUI()
         {
-            if (whiteGraveyardText != null)
-                whiteGraveyardText.text = "WHITE LOST  " + (whiteGraveyard == "" ? "-" : whiteGraveyard);
-            if (blackGraveyardText != null)
-                blackGraveyardText.text = "BLACK LOST  " + (blackGraveyard == "" ? "-" : blackGraveyard);
             RefreshGraveyardModels(whiteGraveyardPieces, whiteGraveyard);
             RefreshGraveyardModels(blackGraveyardPieces, blackGraveyard);
         }
@@ -945,6 +787,7 @@ namespace Emychess
             int bishop = CountMarker(captured, "B");
             int rook = CountMarker(captured, "R");
             int queen = CountMarker(captured, "Q");
+            int slot = 0;
             foreach (GameObject model in models)
             {
                 if (model == null || model.name.Length == 0) continue;
@@ -956,6 +799,12 @@ namespace Emychess
                 else if (marker == "R" && rook > 0) { rook--; active = true; }
                 else if (marker == "Q" && queen > 0) { queen--; active = true; }
                 model.SetActive(active);
+                if (!active) continue;
+                Vector3 position = model.transform.localPosition;
+                position.x = -(slot / 8) * graveyardSpacing;
+                position.z = (3.5f - slot % 8) * graveyardSpacing;
+                model.transform.localPosition = position;
+                slot++;
             }
         }
 
@@ -968,180 +817,67 @@ namespace Emychess
             return count;
         }
 
-        private void RefreshPlayerFacingUI(VRCPlayerApi localPlayer, VRCPlayerApi whitePlayer,
-            VRCPlayerApi blackPlayer, bool isPlayerWhite, bool isPlayerBlack, bool gameHasEnded,
-            bool isViewingHistory)
+        /// <summary>Shows each player only the buttons they can use right now.</summary>
+        private void RefreshTableUI(VRCPlayerApi localPlayer, bool localIsSeated, bool gameHasEnded, bool isViewingHistory)
         {
-            if (compactWhitePlayerLabel != null)
-                compactWhitePlayerLabel.text = whitePlayer == null ? "WHITE  -" : "WHITE  " + whitePlayer.displayName;
-            if (compactBlackPlayerLabel != null)
-                compactBlackPlayerLabel.text = blackPlayer == null ? "BLACK  -" : "BLACK  " + blackPlayer.displayName;
-            string boardScaleText = "BOARD SIZE " + Mathf.RoundToInt(boardScale * 100f) + "%";
-            string spectatorScaleText = "2D VIEW SIZE " + Mathf.RoundToInt(localSpectatorScale * 100f) + "%";
-            if (compactWhiteBoardScaleLabel != null) compactWhiteBoardScaleLabel.text = boardScaleText;
-            if (compactBlackBoardScaleLabel != null) compactBlackBoardScaleLabel.text = boardScaleText;
-            if (compactWhite2DScaleLabel != null) compactWhite2DScaleLabel.text = spectatorScaleText;
-            if (compactBlack2DScaleLabel != null) compactBlack2DScaleLabel.text = spectatorScaleText;
-            SetCompact2DViewControl(compactWhite2DViewLabel, compactWhiteSettingsPanel, inProgress);
-            SetCompact2DViewControl(compactBlack2DViewLabel, compactBlackSettingsPanel, inProgress);
-            bool localPlayerIsRegistered = isPlayerWhite || isPlayerBlack;
-            if (compactWhiteBoardScaleSlider != null) compactWhiteBoardScaleSlider.interactable = localPlayerIsRegistered;
-            if (compactBlackBoardScaleSlider != null) compactBlackBoardScaleSlider.interactable = localPlayerIsRegistered;
-            if (compactWhite2DScaleSlider != null) compactWhite2DScaleSlider.interactable = inProgress;
-            if (compactBlack2DScaleSlider != null) compactBlack2DScaleSlider.interactable = inProgress;
-            if (compactWhiteJoinLabel != null)
-                compactWhiteJoinLabel.text = isPlayerWhite ? "LEAVE WHITE" : "JOIN WHITE";
-            if (compactBlackJoinLabel != null)
-                compactBlackJoinLabel.text = isPlayerBlack ? "LEAVE BLACK" : "JOIN BLACK";
-            if (compactMirrorWhiteJoinLabel != null)
-                compactMirrorWhiteJoinLabel.text = isPlayerWhite ? "LEAVE WHITE" : "JOIN WHITE";
-            if (compactMirrorBlackJoinLabel != null)
-                compactMirrorBlackJoinLabel.text = isPlayerBlack ? "LEAVE BLACK" : "JOIN BLACK";
-
-            string status = !inProgress ? (anarchy ? "FREE PLACEMENT" : "STANDARD") :
-                isViewingHistory ? "REPLAY " + replayPly + "/" + replayPlyCount :
-                currentSide ? "WHITE TO MOVE" : "BLACK TO MOVE";
-            if (compactWhiteStatusLabel != null) compactWhiteStatusLabel.text = status;
-            if (compactBlackStatusLabel != null) compactBlackStatusLabel.text = status;
-
-            bool seatsReady = whitePlayer != null && blackPlayer != null;
-            if (compactWhiteStartButton != null) compactWhiteStartButton.interactable = !inProgress && seatsReady && (isPlayerWhite || isPlayerBlack);
-            if (compactBlackStartButton != null) compactBlackStartButton.interactable = !inProgress && seatsReady && (isPlayerWhite || isPlayerBlack);
-            if (compactWhiteStartButton != null) compactWhiteStartButton.gameObject.SetActive(!inProgress && seatsReady);
-            if (compactBlackStartButton != null) compactBlackStartButton.gameObject.SetActive(!inProgress && seatsReady);
-            if (compactWhiteJoinButton != null)
+            bool bothSeated = GetPlayer(true) != null && GetPlayer(false) != null;
+            bool canAct = inProgress && !gameHasEnded && !isViewingHistory;
+            for (int seat = 0; seat < seatNames.Length; seat++)
             {
-                compactWhiteJoinButton.gameObject.SetActive(!inProgress);
-                compactWhiteJoinButton.interactable = whitePlayer == null || isPlayerWhite;
+                bool white = seat == 0;
+                VRCPlayerApi player = GetPlayer(white);
+                bool mine = player != null && player == localPlayer;
+                bool drawOfferedToMe = mine && canAct && drawOfferSide == (white ? 2 : 1);
+
+                seatNames[seat].text = player == null ? "" : player.displayName;
+                seatStatuses[seat].text = GetSeatStatus(white, mine, bothSeated, gameHasEnded, isViewingHistory);
+                joinButtons[seat].SetActive(player == null && !inProgress);
+                startButtons[seat].SetActive(mine && !inProgress && bothSeated);
+                leaveButtons[seat].SetActive(mine && !inProgress);
+                drawButtons[seat].SetActive(mine && canAct && !anarchy && !drawOfferedToMe);
+                drawButtonLabels[seat].text = drawOfferSide == 0 ? "Offer draw" : "Cancel offer";
+                resignButtons[seat].SetActive(mine && canAct);
+                rematchButtons[seat].SetActive(mine && inProgress && gameHasEnded);
+                endGameButtons[seat].SetActive(mine && inProgress && gameHasEnded);
+                drawPrompts[seat].SetActive(drawOfferedToMe);
+                VRCPlayerApi opponent = GetPlayer(!white);
+                drawPromptLabels[seat].text = (opponent == null ? "Your opponent" : opponent.displayName) + " offers a draw";
             }
-            if (compactBlackJoinButton != null)
-            {
-                compactBlackJoinButton.gameObject.SetActive(!inProgress);
-                compactBlackJoinButton.interactable = blackPlayer == null || isPlayerBlack;
-            }
-            // Each physical side owns exactly one seat button. The mirrored
-            // opposite-seat buttons remain serialized for prefab compatibility.
-            if (compactMirrorWhiteJoinButton != null) compactMirrorWhiteJoinButton.gameObject.SetActive(false);
-            if (compactMirrorBlackJoinButton != null) compactMirrorBlackJoinButton.gameObject.SetActive(false);
 
-            bool canUseGameActions = inProgress && !gameHasEnded && !isViewingHistory;
-            SetCompactActionState(compactWhiteOfferDrawButton, isPlayerWhite && canUseGameActions && (drawOfferSide == 0 || drawOfferSide == 1));
-            SetCompactActionState(compactBlackOfferDrawButton, isPlayerBlack && canUseGameActions && (drawOfferSide == 0 || drawOfferSide == 2));
-            SetCompactActionState(compactWhiteResignButton, isPlayerWhite && canUseGameActions);
-            SetCompactActionState(compactBlackResignButton, isPlayerBlack && canUseGameActions);
-            bool canUndo = (isPlayerWhite || isPlayerBlack) && inProgress && replayPlyCount > 0 && replayPly == replayPlyCount;
-            SetCompactActionState(compactWhiteUndoButton, canUndo);
-            SetCompactActionState(compactBlackUndoButton, canUndo);
-            SetCompactActionState(compactWhiteResetButton, isPlayerWhite && inProgress && !isViewingHistory);
-            SetCompactActionState(compactBlackResetButton, isPlayerBlack && inProgress && !isViewingHistory);
-            SetCompactActionState(compactWhiteEndGameButton, isPlayerWhite && (inProgress || gameHasEnded));
-            SetCompactActionState(compactBlackEndGameButton, isPlayerBlack && (inProgress || gameHasEnded));
-
-            SetCompactActionVisible(compactWhiteOfferDrawButton, isPlayerWhite && inProgress);
-            SetCompactActionVisible(compactBlackOfferDrawButton, isPlayerBlack && inProgress);
-            SetCompactActionVisible(compactWhiteResignButton, isPlayerWhite && inProgress);
-            SetCompactActionVisible(compactBlackResignButton, isPlayerBlack && inProgress);
-            SetCompactActionVisible(compactWhiteResetButton, isPlayerWhite && inProgress);
-            SetCompactActionVisible(compactBlackResetButton, isPlayerBlack && inProgress);
-            SetCompactActionVisible(compactWhiteEndGameButton, isPlayerWhite && (inProgress || gameHasEnded));
-            SetCompactActionVisible(compactBlackEndGameButton, isPlayerBlack && (inProgress || gameHasEnded));
-
-            if (compactWhiteOfferDrawLabel != null)
-                compactWhiteOfferDrawLabel.text = drawOfferSide == 1 && isPlayerWhite ? "CANCEL DRAW" : "OFFER DRAW";
-            if (compactBlackOfferDrawLabel != null)
-                compactBlackOfferDrawLabel.text = drawOfferSide == 2 && isPlayerBlack ? "CANCEL DRAW" : "OFFER DRAW";
-
-            bool showWhitePrompt = isPlayerWhite && drawOfferSide == 2 && canUseGameActions;
-            bool showBlackPrompt = isPlayerBlack && drawOfferSide == 1 && canUseGameActions;
-            if (whiteDrawPrompt != null) whiteDrawPrompt.SetActive(showWhitePrompt);
-            if (blackDrawPrompt != null) blackDrawPrompt.SetActive(showBlackPrompt);
-            if (whiteDrawPromptText != null) whiteDrawPromptText.text = "BLACK OFFERS A DRAW";
-            if (blackDrawPromptText != null) blackDrawPromptText.text = "WHITE OFFERS A DRAW";
-            bool showWhiteSettings = inProgress || (isPlayerWhite && whiteSettingsVisible);
-            bool showBlackSettings = inProgress || (isPlayerBlack && blackSettingsVisible);
-            if (compactWhiteSettingsPanel != null) compactWhiteSettingsPanel.SetActive(showWhiteSettings);
-            if (compactBlackSettingsPanel != null) compactBlackSettingsPanel.SetActive(showBlackSettings);
-            SetPreGameSettingsClose(compactWhiteSettingsPanel, !inProgress && isPlayerWhite && showWhiteSettings);
-            SetPreGameSettingsClose(compactBlackSettingsPanel, !inProgress && isPlayerBlack && showBlackSettings);
-            if (compactWhiteSettingsLabel != null)
-                compactWhiteSettingsLabel.text = inProgress ? (isPlayerWhite ? "ACTIONS" : "VIEW") : showWhiteSettings ? "CLOSE" : "SETTINGS";
-            if (compactBlackSettingsLabel != null)
-                compactBlackSettingsLabel.text = inProgress ? (isPlayerBlack ? "ACTIONS" : "VIEW") : showBlackSettings ? "CLOSE" : "SETTINGS";
-            SetLabelButtonInteractable(compactWhiteSettingsLabel, isPlayerWhite && !inProgress);
-            SetLabelButtonInteractable(compactBlackSettingsLabel, isPlayerBlack && !inProgress);
+            bool replayPage = replayModeVisible || (inProgress && isViewingHistory);
+            menuPanel.SetActive(menuVisible);
+            pgnPanel.SetActive(replayModeVisible && !menuVisible);
+            replayPanel.SetActive(replayPage && !menuVisible);
+            setupPanel.SetActive(!inProgress && !replayPage && !menuVisible);
+            clearBoardPanel.SetActive(anarchy && canAct && localIsSeated && !replayPage && !menuVisible);
+            standardModeMarker.SetActive(!anarchy);
+            freePlacementMarker.SetActive(anarchy);
+            restartButton.SetActive(localIsSeated && canAct);
+            undoButton.SetActive(localIsSeated && inProgress && replayPlyCount > 0 && replayPly == replayPlyCount);
+            endGameHoldButton.SetActive(localIsSeated && inProgress);
+            boardScaleLabel.text = "Board size " + Mathf.RoundToInt(boardScale * 100f) + "%";
+            boardScaleSlider.interactable = localIsSeated || !inProgress;
+            spectatorScaleLabel.text = "2D board size " + Mathf.RoundToInt(localSpectatorScale * 100f) + "%";
+            timer._SetStartingTimes(inProgress ? GetStartingTime(true) : 0f, inProgress ? GetStartingTime(false) : 0f);
         }
 
-        [PublicAPI] public void _ToggleWhiteSettings()
+        private string GetSeatStatus(bool white, bool mine, bool bothSeated, bool gameHasEnded, bool isViewingHistory)
         {
-            if (GetPlayer(true) != Networking.LocalPlayer) return;
-            if (inProgress) return;
-            whiteSettingsVisible = !whiteSettingsVisible;
-            if (whiteSettingsVisible) blackSettingsVisible = false;
-            _RefreshUI();
+            if (GetPlayer(white) == null || gameHasEnded || isViewingHistory) return "";
+            if (!inProgress) return !mine ? "" : bothSeated ? "Ready to start" : "Waiting for an opponent";
+            if (anarchy || currentSide != white) return "";
+            return mine ? "Your move" : "To move";
         }
 
-        [PublicAPI] public void _ToggleBlackSettings()
+        [PublicAPI] public void _ToggleMenu()
         {
-            if (GetPlayer(false) != Networking.LocalPlayer) return;
-            if (inProgress) return;
-            blackSettingsVisible = !blackSettingsVisible;
-            if (blackSettingsVisible) whiteSettingsVisible = false;
+            menuVisible = !menuVisible;
             _RefreshUI();
         }
 
         public bool IsGameFinished()
         {
             return gameOverMessage != null && gameOverMessage.gameOverState != 0;
-        }
-
-        private void SetCompactActionState(Button button, bool interactable)
-        {
-            if (button != null) button.interactable = interactable;
-        }
-
-        private void SetCompactActionVisible(Button button, bool visible)
-        {
-            if (button != null) button.gameObject.SetActive(visible);
-        }
-
-        private void SetCompact2DViewControl(Text label, GameObject settingsPanel, bool visible)
-        {
-            if (label == null || label.transform.parent == null) return;
-            Transform control = label.transform.parent;
-            if (settingsPanel != null && control.parent != settingsPanel.transform)
-            {
-                control.SetParent(settingsPanel.transform, false);
-                RectTransform rect = control.GetComponent<RectTransform>();
-                if (rect != null)
-                {
-                    rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
-                    rect.anchoredPosition = new Vector2(470f, 45f);
-                    rect.sizeDelta = new Vector2(125f, 42f);
-                }
-            }
-            control.gameObject.SetActive(visible);
-        }
-
-        private void SetLabelButtonInteractable(Text label, bool interactable)
-        {
-            if (label == null || label.transform.parent == null) return;
-            Button button = label.transform.parent.GetComponent<Button>();
-            if (button != null) button.interactable = interactable;
-        }
-
-        private void SetPreGameSettingsClose(GameObject settingsPanel, bool visible)
-        {
-            if (settingsPanel == null) return;
-            Transform close = settingsPanel.transform.Find("CloseSettings");
-            if (close == null) return;
-            RectTransform rect = close.GetComponent<RectTransform>();
-            if (rect != null)
-            {
-                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
-                rect.anchoredPosition = new Vector2(540f, -60f);
-                rect.sizeDelta = new Vector2(70f, 24f);
-            }
-            close.gameObject.SetActive(visible);
         }
 
         private bool CanLocalResetGame()
@@ -1163,7 +899,7 @@ namespace Emychess
             destructiveHoldStartedAt = Time.time;
             destructiveHoldLabel = label;
             destructiveHoldIdleText = idleText;
-            if (destructiveHoldLabel != null) destructiveHoldLabel.text = "HOLD 0%";
+            if (destructiveHoldLabel != null) destructiveHoldLabel.text = "Hold 0%";
         }
 
         private void UpdateDestructiveActionHold()
@@ -1172,7 +908,7 @@ namespace Emychess
             float duration = destructiveActionHoldDuration < 0.5f ? 0.5f : destructiveActionHoldDuration;
             float progress = Mathf.Clamp01((Time.time - destructiveHoldStartedAt) / duration);
             if (destructiveHoldLabel != null)
-                destructiveHoldLabel.text = "HOLD " + Mathf.RoundToInt(progress * 100f) + "%";
+                destructiveHoldLabel.text = "Hold " + Mathf.RoundToInt(progress * 100f) + "%";
             if (progress < 1f) return;
 
             byte completedAction = destructiveHoldAction;
@@ -1190,10 +926,8 @@ namespace Emychess
             destructiveHoldIdleText = "";
         }
 
-        [PublicAPI] public void _BeginWhiteResetHold() { BeginDestructiveActionHold(1, compactWhiteResetLabel, "RESET"); }
-        [PublicAPI] public void _BeginBlackResetHold() { BeginDestructiveActionHold(1, compactBlackResetLabel, "RESET"); }
-        [PublicAPI] public void _BeginWhiteEndGameHold() { BeginDestructiveActionHold(2, compactWhiteEndGameLabel, "END GAME"); }
-        [PublicAPI] public void _BeginBlackEndGameHold() { BeginDestructiveActionHold(2, compactBlackEndGameLabel, "END GAME"); }
+        [PublicAPI] public void _BeginRestartHold() { BeginDestructiveActionHold(1, restartLabel, "Restart"); }
+        [PublicAPI] public void _BeginEndGameHold() { BeginDestructiveActionHold(2, endGameHoldLabel, "End game"); }
         [PublicAPI] public void _CancelDestructiveActionHold() { CancelDestructiveActionHold(); }
 
         private string GraveyardSymbol(string type)
@@ -1268,17 +1002,8 @@ namespace Emychess
             localSpectatorVisible = false;
             if (localSpectatorBoard != null) localSpectatorBoard.SetActive(false);
             UpdateSpectatorControlLabels();
-            if (pgnPanel != null) pgnPanel.SetActive(false);
-            if (secondaryPgnPanel != null) secondaryPgnPanel.SetActive(false);
             CacheOriginalBoardScale();
             if (boardScale <= 0f) boardScale = 1f;
-            if (boardScaleSlider != null && mainMenu != null)
-            {
-                if (boardScaleSlider.transform.parent == mainMenu.transform)
-                {
-                    boardScaleSlider.transform.SetParent(mainMenu.transform.parent, true);
-                }
-            }
             ApplyBoardScale();
             if (Networking.IsMaster && !boardInitialized)
             {
@@ -1489,45 +1214,12 @@ namespace Emychess
                 offset.y = 0f; // only anchor horizontally, keep vertical position unchanged
                 cachedBoardScaleTarget.position += offset;
             }
-            // Keep UIHolder at its original size and position
-            if (cachedUIHolder != null)
-            {
-                cachedUIHolder.localScale = new Vector3(
-                    originalUIHolderLocalScale.x / scaleMultiplier,
-                    originalUIHolderLocalScale.y,
-                    originalUIHolderLocalScale.z / scaleMultiplier);
-                cachedUIHolder.position = originalUIHolderWorldPosition;
-            }
-            if (boardScaleSlider != null)
-            {
-                boardScaleSlider.minValue = minimumBoardScale;
-                boardScaleSlider.maxValue = maximumBoardScale;
-                boardScaleSlider.SetValueWithoutNotify(boardScale);
-            }
-            if (compactWhiteBoardScaleSlider != null)
-            {
-                compactWhiteBoardScaleSlider.minValue = minimumBoardScale;
-                compactWhiteBoardScaleSlider.maxValue = maximumBoardScale;
-                compactWhiteBoardScaleSlider.SetValueWithoutNotify(boardScale);
-            }
-            if (compactBlackBoardScaleSlider != null)
-            {
-                compactBlackBoardScaleSlider.minValue = minimumBoardScale;
-                compactBlackBoardScaleSlider.maxValue = maximumBoardScale;
-                compactBlackBoardScaleSlider.SetValueWithoutNotify(boardScale);
-            }
-            if (compactWhite2DScaleSlider != null)
-            {
-                compactWhite2DScaleSlider.minValue = minimumLocalSpectatorScale;
-                compactWhite2DScaleSlider.maxValue = maximumLocalSpectatorScale;
-                compactWhite2DScaleSlider.SetValueWithoutNotify(localSpectatorScale);
-            }
-            if (compactBlack2DScaleSlider != null)
-            {
-                compactBlack2DScaleSlider.minValue = minimumLocalSpectatorScale;
-                compactBlack2DScaleSlider.maxValue = maximumLocalSpectatorScale;
-                compactBlack2DScaleSlider.SetValueWithoutNotify(localSpectatorScale);
-            }
+            boardScaleSlider.minValue = minimumBoardScale;
+            boardScaleSlider.maxValue = maximumBoardScale;
+            boardScaleSlider.SetValueWithoutNotify(boardScale);
+            spectatorScaleSlider.minValue = minimumLocalSpectatorScale;
+            spectatorScaleSlider.maxValue = maximumLocalSpectatorScale;
+            spectatorScaleSlider.SetValueWithoutNotify(localSpectatorScale);
         }
 
         private void CacheOriginalBoardScale()
@@ -1546,13 +1238,6 @@ namespace Emychess
             originalBoardLocalPosition = cachedBoardScaleTarget.localPosition;
             cachedBoardRenderer = board == null ? null : board.board_renderer;
             if (cachedBoardRenderer != null) originalBoardWorldCenter = cachedBoardRenderer.bounds.center;
-            // Cache UIHolder so we can counter-scale it
-            cachedUIHolder = cachedBoardScaleTarget.Find("UIHolder");
-            if (cachedUIHolder != null)
-            {
-                originalUIHolderLocalScale = cachedUIHolder.localScale;
-                originalUIHolderWorldPosition = cachedUIHolder.position;
-            }
             hasOriginalBoardScale = true;
         }
 
@@ -1584,40 +1269,14 @@ namespace Emychess
             ApplyBoardScale();
         }
 
-        [PublicAPI] public void _IncreaseBoardSize() { SetBoardScale(boardScale + boardScaleStep); }
-        [PublicAPI] public void _DecreaseBoardSize() { SetBoardScale(boardScale - boardScaleStep); }
-        [PublicAPI] public void _ResetBoardSize() { SetBoardScale(1f); }
-        [PublicAPI] public void _CycleBoardSize()
-        {
-            float nextScale = boardScale + boardScaleStep;
-            if (nextScale > maximumBoardScale + 0.001f) nextScale = minimumBoardScale;
-            SetBoardScale(nextScale);
-            _RefreshUI();
-        }
         [PublicAPI] public void _OnBoardScaleSliderChanged()
         {
-            if (boardScaleSlider != null) SetBoardScale(boardScaleSlider.value);
-        }
-        [PublicAPI] public void _OnWhiteBoardScaleSliderChanged()
-        {
-            if (inProgress && !isRegistered(Networking.LocalPlayer)) return;
-            if (compactWhiteBoardScaleSlider != null) SetBoardScale(compactWhiteBoardScaleSlider.value);
+            SetBoardScale(boardScaleSlider.value);
             _RefreshUI();
         }
-        [PublicAPI] public void _OnBlackBoardScaleSliderChanged()
+        [PublicAPI] public void _OnSpectatorScaleSliderChanged()
         {
-            if (inProgress && !isRegistered(Networking.LocalPlayer)) return;
-            if (compactBlackBoardScaleSlider != null) SetBoardScale(compactBlackBoardScaleSlider.value);
-            _RefreshUI();
-        }
-        [PublicAPI] public void _OnWhite2DScaleSliderChanged()
-        {
-            if (compactWhite2DScaleSlider != null) SetLocalSpectatorScale(compactWhite2DScaleSlider.value);
-            _RefreshUI();
-        }
-        [PublicAPI] public void _OnBlack2DScaleSliderChanged()
-        {
-            if (compactBlack2DScaleSlider != null) SetLocalSpectatorScale(compactBlack2DScaleSlider.value);
+            SetLocalSpectatorScale(spectatorScaleSlider.value);
             _RefreshUI();
         }
 
@@ -1839,28 +1498,13 @@ namespace Emychess
 
         [PublicAPI] public void SetStandardGameModeOwner() { ApplyGameModeOwner(false); }
         [PublicAPI] public void SetFreePlacementGameModeOwner() { ApplyGameModeOwner(true); }
-        [PublicAPI] public void ToggleGameModeOwner() { ApplyGameModeOwner(!anarchy); }
         [PublicAPI] public void _SetStandardGameMode()
         {
             SetGameMode(false);
         }
-        [PublicAPI] public void _SetAnarchyGameMode()
-        {
-            SetGameMode(true);
-        }
-
         [PublicAPI] public void _SetFreePlacementGameMode()
         {
             SetGameMode(true);
-        }
-
-        [PublicAPI] public void _ToggleFreePlacement()
-        {
-            VRCPlayerApi localPlayer = Networking.LocalPlayer;
-            if (inProgress || startPositionSafetyPending || localPlayer == null ||
-                !isRegistered(localPlayer)) return;
-            if (Networking.IsOwner(gameObject)) ToggleGameModeOwner();
-            else SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(ToggleGameModeOwner));
         }
 
         /// <summary>
@@ -2105,10 +1749,8 @@ namespace Emychess
 
         private void SetPgnOutput(string value)
         {
-            if (pgnOutputField != null) pgnOutputField.text = value;
-            if (pgnOutputText != null) pgnOutputText.text = value;
-            if (secondaryPgnOutputField != null) secondaryPgnOutputField.text = value;
-            if (secondaryPgnOutputText != null) secondaryPgnOutputText.text = value;
+            pgnOutputField.text = value;
+            pgnOutputText.text = value;
         }
 
         private string WrapPgnMovetext(string movetext)
@@ -2180,32 +1822,14 @@ namespace Emychess
 
         [PublicAPI] public void _ImportPGNFromUI()
         {
-            VRCPlayerApi localPlayer = Networking.LocalPlayer;
-            bool preferSecondary = localPlayer != null && GetPlayer(false) == localPlayer;
-            InputField preferred = preferSecondary ? secondaryPgnInputField : pgnInputField;
-            InputField alternate = preferSecondary ? pgnInputField : secondaryPgnInputField;
-
-            // Both table-side popouts call this event. Read whichever box actually
-            // contains pasted PGN so importing does not depend on the player's seat.
-            InputField source = preferred;
-            if ((source == null || source.text == null || source.text.Trim() == "") &&
-                alternate != null && alternate.text != null && alternate.text.Trim() != "")
-            {
-                source = alternate;
-            }
-            if (source == null)
-            {
-                SetLogText("Assign a PGN InputField first.");
-                SendCustomNetworkEvent(NetworkEventTarget.All, nameof(PlayInvalidPgnSfx));
-                return;
-            }
-            if (source.text == null || source.text.Trim() == "")
+            string pgn = pgnInputField.text;
+            if (pgn == null || pgn.Trim() == "")
             {
                 SetLogText("Paste PGN into the import box first.");
                 SendCustomNetworkEvent(NetworkEventTarget.All, nameof(PlayInvalidPgnSfx));
                 return;
             }
-            ImportPGN(source.text);
+            ImportPGN(pgn);
         }
 
         private string StripSanSuffix(string san)
@@ -2801,12 +2425,17 @@ namespace Emychess
             ReplayToPly(replayPlyCount);
         }
 
+        [PublicAPI] public void _OnReplaySliderChanged()
+        {
+            int ply = Mathf.RoundToInt(replaySlider.value);
+            if (ply != replayPly) ReplayToPly(ply);
+        }
+
         [PublicAPI] public void _ToggleReplayMode()
         {
-            if (!isRegistered(Networking.LocalPlayer)) return;
             replayModeVisible = !replayModeVisible;
+            menuVisible = false;
             _RefreshUI();
-            RefreshReplayUI();
         }
 
         private string GetOpeningSequence()
@@ -3013,7 +2642,7 @@ namespace Emychess
             }
             // An offer lapses once the invited opponent answers with a move.
             if (drawOfferSide == (currentSide ? 1 : 2)) drawOfferSide = 0;
-            if (automatedTimer) timer._SwitchSide();
+            timer._SwitchSide();
             bool checkedKing = false;
             bool checkmate = false;
             if (!board.currentRules.anarchy)
@@ -3118,7 +2747,7 @@ namespace Emychess
                 drawOfferSide = 0;
                 SetLogText("Draw offer cancelled.");
             }
-            else SetLogText("Use ACCEPT or DECLINE on your player-facing draw prompt.");
+            else SetLogText("Answer the draw offer first.");
             _RefreshUI();
             RequestSerialization();
         }
@@ -3138,8 +2767,7 @@ namespace Emychess
                 return;
             }
 
-            if (whiteDrawPrompt != null) whiteDrawPrompt.SetActive(false);
-            if (blackDrawPrompt != null) blackDrawPrompt.SetActive(false);
+            drawPrompts[localSide - 1].SetActive(false);
             SetLogText("Accepting draw...");
             SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(AcceptDrawOwner));
         }
@@ -3172,8 +2800,7 @@ namespace Emychess
                 return;
             }
 
-            if (whiteDrawPrompt != null) whiteDrawPrompt.SetActive(false);
-            if (blackDrawPrompt != null) blackDrawPrompt.SetActive(false);
+            drawPrompts[localSide - 1].SetActive(false);
             SetLogText("Declining draw...");
             SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(DeclineDrawOwner));
         }
@@ -3358,18 +2985,23 @@ namespace Emychess
             replayClockHistory = JoinHistory(clocks, targetPly + 1, "|");
         }
 
+        /// <summary>Seconds a side had on the clock when the current game started.</summary>
+        private float GetStartingTime(bool white)
+        {
+            string[] clock = replayClockHistory.Split('|')[0].Split(',');
+            return clock.Length < 2 ? 0f : int.Parse(clock[white ? 0 : 1]) / 1000f;
+        }
+
         /// <summary>Ends the game and starts a new one with the same players and time control.</summary>
         [PublicAPI] public void _ResetGame()
         {
             VRCPlayerApi localPlayer = Networking.LocalPlayer;
             if (!inProgress || localPlayer == null || !isRegistered(localPlayer)) return;
-            string[] startingClock = replayClockHistory.Split('|')[0].Split(',');
+            float whiteTime = GetStartingTime(true);
+            float blackTime = GetStartingTime(false);
             EndGameInternal(false);
-            if (startingClock.Length >= 2)
-            {
-                timer._SetTime(int.Parse(startingClock[0]) / 1000f, true);
-                timer._SetTime(int.Parse(startingClock[1]) / 1000f, false);
-            }
+            timer._SetTime(whiteTime, true);
+            timer._SetTime(blackTime, false);
             _StartGame();
         }
 
@@ -3393,10 +3025,7 @@ namespace Emychess
             }
 
             replayModeVisible = false;
-            whiteSettingsVisible = false;
-            blackSettingsVisible = false;
-            if (pgnPanel != null) pgnPanel.SetActive(false);
-            if (secondaryPgnPanel != null) secondaryPgnPanel.SetActive(false);
+            menuVisible = false;
             inProgress = false;
             currentSide=true;
             ResetGameRecord();
@@ -3506,25 +3135,6 @@ namespace Emychess
             _RefreshUI();
             RequestSerialization();
 
-        }
-
-        /// <summary>
-        /// Toggles <see cref="automatedTimer"/>
-        /// </summary>
-        [PublicAPI] public void _ToggleAutoTimer()
-        {
-            Networking.SetOwner(Networking.LocalPlayer, this.gameObject);
-            automatedTimer = !automatedTimer;
-            _RefreshUI();
-            RequestSerialization();
-        }
-
-        [PublicAPI] public void _ToggleOpeningSfx()
-        {
-            Networking.SetOwner(Networking.LocalPlayer, this.gameObject);
-            enableOpeningSfx = !enableOpeningSfx;
-            _RefreshUI();
-            RequestSerialization();
         }
 
         public override void OnPlayerLeft(VRCPlayerApi player)
