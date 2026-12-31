@@ -2,8 +2,8 @@ Shader "EmyChess/Board"
 {
     Properties
     {
-        _Color1 ("Color 1", Color) = (0,0,0,1)
-        _Color2("Color 2",Color)=(1,1,1,1)
+        _Color1 ("Dark Squares", Color) = (0.42,0.35,0.28,1)
+        _Color2("Light Squares",Color)=(0.89,0.78,0.62,1)
         _Indicator1("Legal Moves Indicator Color",Color)=(0.61176,0.68627,0.53333,1)
         _LegalFillColor("Legal Moves Square Fill",Color)=(0.08,0.27,0.14,0.72)
         _Indicator2("Check Indicator Color",Color)=(0.77647,0.23922,0.29020,1)
@@ -18,8 +18,9 @@ Shader "EmyChess/Board"
         _BlackPathwayOutlineColor("Black Pathway Outline Color",Color)=(0.41961,0.46667,0.45490,1)
         _LastMoveLineWidth("Last Move Route Width",Range(0.015,0.1))=0.035
         _IndicatorGlow("Indicator Glow",Range(0,2))=0.8
-        _MainTex ("Albedo (RGB)", 2D) = "white" {}
-        _TextureOpacity("Texture Mix",Range(0,1))=0
+        _MainTex ("Light Squares Wood Grain", 2D) = "white" {}
+        _LightGrain("Light Squares Grain Strength",Range(0,1))=0.35
+        _DarkTex ("Dark Squares Wood Planks", 2D) = "white" {}
         _Glossiness ("Smoothness", Range(0,1)) = 0.5
         _Metallic ("Metallic", Range(0,1)) = 0.0
     }
@@ -34,6 +35,7 @@ Shader "EmyChess/Board"
         #pragma target 3.0
 
         sampler2D _MainTex;
+        sampler2D _DarkTex;
 
         struct Input
         {
@@ -57,7 +59,7 @@ Shader "EmyChess/Board"
         fixed4 _BlackPathwayAccentColor;
         fixed4 _BlackPathwayOutlineColor;
         float _Indicators[64];
-        float _TextureOpacity;
+        float _LightGrain;
         float _HasLastMove;
         float _FreePlacementMode;
         float4 _LastMoveFrom;
@@ -145,11 +147,11 @@ Shader "EmyChess/Board"
             float2 integral = float2((tri( clamp(uv + .5 * width,0,scale) ) - tri( clamp(uv - .5 * width,0,scale) )) / width);
             float square = saturate(.5 - .5 * integral.x * integral.y); //antialiased checkerboard
 
-            
-            
-            
-            c.rgb = lerp( _Color1.rgb, _Color2.rgb, square);
-            c = lerp(c, tex2D(_MainTex, IN.uv_MainTex), _TextureOpacity);
+            // The wood runs from player to player. One texture covers two light
+            // squares or four dark ones, so the planks stay narrow.
+            fixed3 light = _Color2.rgb * lerp(1, tex2D(_MainTex, uv * 0.5).rgb, _LightGrain);
+            fixed3 dark = _Color1.rgb * tex2D(_DarkTex, uv.yx * 0.25).rgb;
+            c.rgb = lerp(dark, light, square);
             float pixel = max(fwidth(uv.x), fwidth(uv.y));
             float3 emission = 0;
 

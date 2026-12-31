@@ -51,12 +51,10 @@ namespace Emychess.GameRules
         /// Directions that a bishop can move in
         /// </summary>
         private Vector2[] bishopDirections;
-        private int[] rookColumns;
         public void Start()
         {
             legalMovesEndMarker = new Vector2(-1, -1);
             legalMovesIgnoreMarker = new Vector2(-2, -2);
-            rookColumns = new[] { 0, 7 };
             slideDirections = new [] { new Vector2(-1,0),new Vector2(1,0),new Vector2(0,-1),new Vector2(0,1),new Vector2(-1,1),new Vector2(-1,-1),new Vector2(1,1),new Vector2(1,-1)};
             rookDirections = new Vector2[4];
             for(int i = 0; i < 4; i++) { rookDirections[i] = slideDirections[i]; }
@@ -165,30 +163,13 @@ namespace Emychess.GameRules
                         }
                     }
                 }
-                int kingStartRank = white ? 0 : 7;
-                if (!hasMoved && x == 4 && y == kingStartRank)
+                for (int side = -1; side < 2; side += 2)
                 {
-                    foreach(int rookColumn in rookColumns)
+                    Piece castlingRook = GetCastlingRook(movedPiece, side, grid, board);
+                    if (castlingRook != null && CanCastle(movedPiece, castlingRook, grid, board))
                     {
-                        Piece startRook = board.GetGridPiece(rookColumn, y,grid);
-                        if (startRook!=null && startRook.type == "rook" && !startRook.hasMoved && startRook.white == white)
-                        {
-                            bool free = true;
-                            for(int i = Mathf.Min(x, rookColumn) + 1; i < Mathf.Max(x, rookColumn); i++)
-                            {
-                                if (board.GetGridPiece(i, y,grid) != null) free = false;
-                            }
-                            if (free)
-                            {
-                                int dir = Mathf.Min(x, rookColumn) == x ? 1 : -1;
-                                if (IsCastlingPathSafe(x, y, dir, grid, board, white))
-                                {
-                                    index = AppendMove(index, x + dir * 2, y, legalMoves);
-                                }
-                            }
-                        }
+                        index = AppendMove(index, GetCastlingTargetFile(movedPiece, castlingRook, board), y, legalMoves);
                     }
-                    
                 }
             }
             else if (type == "rook" || type == "bishop" || type == "queen")
@@ -349,24 +330,88 @@ namespace Emychess.GameRules
         }
 
         /// <summary>
-        /// Castling may not start in check, pass through an attacked square, or
-        /// finish on an attacked square. Each step is checked on the board that
-        /// would exist after that step so discovered attacks are not hidden by
-        /// the king's original position.
+        /// File the king lands on when castling: c on the queen's side (-1), g on the king's side (1).
+        /// The same in standard chess and Chess 960, like <see cref="GetCastledRookFile(int)"/>.
         /// </summary>
-        private bool IsCastlingPathSafe(int kingX, int kingY, int direction, Piece[] grid, Board board, bool white)
+        public int GetCastledKingFile(int side)
         {
-            if (IsSquareAttacked(kingX, kingY, grid, board, white)) return false;
+            return side < 0 ? 2 : 6;
+        }
 
+        /// <summary>File the rook lands on when castling: d on the queen's side, f on the king's side.</summary>
+        public int GetCastledRookFile(int side)
+        {
+            return side < 0 ? 3 : 5;
+        }
+
+        /// <summary>
+        /// The rook a king can still castle with on one side (-1 towards the a-file, 1 towards the h-file):
+        /// neither of the two has moved. Null if there is none.
+        /// </summary>
+        public Piece GetCastlingRook(Piece king, int side, Piece[] grid, Board board)
+        {
+            if (king == null || king.hasMoved || king.y != (king.white ? 0 : 7)) return null;
+            if (board.GetGridPiece(king.x, king.y, grid) != king) return null; // captured in Free Placement
+            for (int x = king.x + side; x >= 0 && x <= 7; x += side)
+            {
+                Piece rook = board.GetGridPiece(x, king.y, grid);
+                if (rook != null && rook.type == "rook" && rook.white == king.white && !rook.hasMoved) return rook;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The file a king is moved to in order to castle. In Chess 960 the king can
+        /// start next to its final square, so there it is moved onto its own rook.
+        /// </summary>
+        public int GetCastlingTargetFile(Piece king, Piece rook, Board board)
+        {
+            if (board.chessManager.chess960) return rook.x;
+            return GetCastledKingFile(rook.x > king.x ? 1 : -1);
+        }
+
+        /// <summary>The rook that castles along with this move, null if the move is not castling.</summary>
+        public Piece GetCastlingRookForMove(Piece movedPiece, int x, int y, Piece[] grid, Board board)
+        {
+            if (movedPiece.type != "king" || y != movedPiece.y) return null;
+            if (!board.chessManager.chess960 && Mathf.Abs(x - movedPiece.x) != 2) return null;
+            Piece rook = GetCastlingRook(movedPiece, x > movedPiece.x ? 1 : -1, grid, board);
+            return rook != null && GetCastlingTargetFile(movedPiece, rook, board) == x ? rook : null;
+        }
+
+        /// <summary>
+        /// Every square the king and the rook cross or land on must be empty, apart
+        /// from those two. The king may not start, pass or land on an attacked square.
+        /// </summary>
+        private bool CanCastle(Piece king, Piece rook, Piece[] grid, Board board)
+        {
+            int side = rook.x > king.x ? 1 : -1;
+            int kingFile = GetCastledKingFile(side);
+            int rookFile = GetCastledRookFile(side);
+            int first = Mathf.Min(Mathf.Min(king.x, rook.x), Mathf.Min(kingFile, rookFile));
+            int last = Mathf.Max(Mathf.Max(king.x, rook.x), Mathf.Max(kingFile, rookFile));
+            for (int x = first; x <= last; x++)
+            {
+                Piece piece = board.GetGridPiece(x, king.y, grid);
+                if (piece != null && piece != king && piece != rook) return false;
+            }
+
+            // The king is lifted off the board first, so it does not hide an
+            // attack along the rank from the squares behind it.
             Piece[] transitGrid = new Piece[grid.Length];
             Array.Copy(grid, transitGrid, grid.Length);
-            board.MoveGridPiece(kingX, kingY, kingX + direction, kingY, transitGrid);
-            if (IsSquareAttacked(kingX + direction, kingY, transitGrid, board, white)) return false;
+            board.SetGridPiece(king.x, king.y, null, transitGrid);
+            if (IsSquareAttacked(king.x, king.y, transitGrid, board, king.white)) return false;
+            int step = kingFile > king.x ? 1 : -1;
+            for (int x = king.x; x != kingFile; x += step)
+            {
+                if (IsSquareAttacked(x, king.y, transitGrid, board, king.white)) return false;
+            }
 
-            Piece[] destinationGrid = new Piece[grid.Length];
-            Array.Copy(grid, destinationGrid, grid.Length);
-            board.MoveGridPiece(kingX, kingY, kingX + direction * 2, kingY, destinationGrid);
-            return !IsSquareAttacked(kingX + direction * 2, kingY, destinationGrid, board, white);
+            // On its final square the rook's new place counts: it can shield the king or uncover an attack.
+            board.SetGridPiece(rook.x, king.y, null, transitGrid);
+            board.SetGridPiece(rookFile, king.y, rook, transitGrid);
+            return !IsSquareAttacked(kingFile, king.y, transitGrid, board, king.white);
         }
 
         /// <summary>
@@ -390,7 +435,8 @@ namespace Emychess.GameRules
                 
                     Vector2 pseudoLegalMove = pseudoLegalMoves[i];
                     
-                    if (pseudoLegalMove == legalMovesEndMarker) { break; } else
+                    if (pseudoLegalMove == legalMovesEndMarker) { break; }
+                    else if (GetCastlingRookForMove(movedPiece, (int)pseudoLegalMove.x, (int)pseudoLegalMove.y, currentGrid, board) == null) // CanCastle has already checked every square of castling
                     {
                         
                         Array.Copy(currentGrid, testGrid, currentGrid.Length);
@@ -466,6 +512,18 @@ namespace Emychess.GameRules
             }
             if (legal)
             {
+                Piece castlingRook = GetCastlingRookForMove(movedPiece, x, y, board.grid, board);
+                if (castlingRook != null) //CASTLING
+                {
+                    int side = castlingRook.x > movedPiece.x ? 1 : -1;
+                    board.PawnThatDidADoublePushLastRound = null;
+                    castlingRook.hasMoved = true;
+                    movedPiece.hasMoved = true;
+                    castlingRook._SetPosition(GetCastledRookFile(side), y);
+                    movedPiece._SetPosition(GetCastledKingFile(side), y);
+                    return 1;
+                }
+
                 bool enPassant = movedPiece.type == "pawn" && movedPiece.x != x && targetPiece == null;
                 if (targetPiece != null) { targetPiece._Capture(); result = 2; } else { result = 1; }
 
@@ -478,14 +536,6 @@ namespace Emychess.GameRules
                     result = 2;
                 }
 
-                if (movedPiece.type == "king" && Mathf.Abs(x-movedPiece.x)==2) //CASTLING
-                {
-                    int dir = Mathf.Min(x, movedPiece.x) == x ? -1 : 1;
-                    Piece rookCastle = dir == 1 ? board.GetPiece(7, y) : board.GetPiece(0, y);
-                    rookCastle.hasMoved = true;
-                    rookCastle._SetPosition(x + (dir * -1), y);
-
-                }
                 if (movedPiece.type == "pawn" && Mathf.Abs(y - movedPiece.y) == 2)
                 {
                     board.PawnThatDidADoublePushLastRound = movedPiece; // other clients read it from the en passant field of the synced FEN
@@ -547,8 +597,69 @@ namespace Emychess.GameRules
         /// <param name="board"></param>
         public void ResetBoard(Board board)
         {
-            board.ReadFENString("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR");
+            board.ReadFENString(GetStartPlacement(board.chessManager.startRank));
         }
+
+        /// <summary>Piece placement at the start of a game: both sides mirror the given first rank.</summary>
+        public string GetStartPlacement(string rank)
+        {
+            return rank.ToLower() + "/pppppppp/8/8/8/8/PPPPPPPP/" + rank;
+        }
+
+        /// <summary>
+        /// White's first rank for a Chess 960 position number (0 to 959, standard chess is 518).
+        /// Bishops stand on opposite colours and the king between the rooks.
+        /// </summary>
+        public string GetChess960Rank(int number)
+        {
+            string[] files = new string[8];
+            files[number % 4 * 2 + 1] = "B";
+            number /= 4;
+            files[number % 4 * 2] = "B";
+            number /= 4;
+            PlaceOnFreeFile(files, number % 6, "Q");
+            number /= 6;
+            // What is left, 0 to 9, picks two of the five free files for the knights.
+            int firstKnight = 0;
+            while (number >= 4 - firstKnight)
+            {
+                number -= 4 - firstKnight;
+                firstKnight++;
+            }
+            PlaceOnFreeFile(files, firstKnight + 1 + number, "N");
+            PlaceOnFreeFile(files, firstKnight, "N");
+            PlaceOnFreeFile(files, 0, "R");
+            PlaceOnFreeFile(files, 0, "K");
+            PlaceOnFreeFile(files, 0, "R");
+
+            string rank = "";
+            foreach (string piece in files) rank += piece;
+            return rank;
+        }
+
+        private void PlaceOnFreeFile(string[] files, int freeFile, string piece)
+        {
+            for (int x = 0; x < files.Length; x++)
+            {
+                if (files[x] != null) continue;
+                if (freeFile == 0) { files[x] = piece; return; }
+                freeFile--;
+            }
+        }
+
+        /// <summary>Whether this is one of the 960 first ranks a game can start from.</summary>
+        public bool IsChess960Rank(string rank)
+        {
+            if (rank.Length != 8) return false;
+            int king = rank.IndexOf('K');
+            int bishop = rank.IndexOf('B');
+            int knight = rank.IndexOf('N');
+            return rank.IndexOf('Q') >= 0 &&
+                   knight >= 0 && rank.LastIndexOf('N') > knight &&
+                   bishop >= 0 && (rank.LastIndexOf('B') - bishop) % 2 == 1 &&
+                   rank.IndexOf('R') >= 0 && rank.IndexOf('R') < king && rank.LastIndexOf('R') > king;
+        }
+
         /// <summary>
         /// Set anarchy mode (no rule checking)
         /// </summary>

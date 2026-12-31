@@ -46,6 +46,9 @@ namespace Emychess
         public AudioClip tenSecondWarningSfx;
         
 
+        private float[] timePresets = new float[] { 0f, 60f, 180f, 300f, 600f, 900f, 1800f }; // zero is no time control
+        private float[] incrementPresets = new float[] { 0f, 1f, 2f, 3f, 5f, 10f, 15f, 30f };
+
         private float startingTime;
         private float startingTimeWhite;
         private float startingTimeBlack;
@@ -146,28 +149,42 @@ namespace Emychess
             return successwhite && successblack;
         }
 
-        private float NextPreset(float current)
+        /// <summary>The next preset above or below a value, or the value itself at either end.</summary>
+        private float StepPreset(float[] presets, float current, bool up)
         {
-            if (current < 60f) return 60f;
-            if (current < 180f) return 180f;
-            if (current < 300f) return 300f;
-            if (current < 600f) return 600f;
-            if (current < 900f) return 900f;
-            if (current < 1800f) return 1800f;
-            return 0f; // no time control
+            for (int i = 0; i < presets.Length; i++)
+            {
+                float preset = presets[up ? i : presets.Length - 1 - i];
+                if (up ? preset > current : preset < current) return preset;
+            }
+            return current;
         }
 
-        [PublicAPI] public void _CycleWhitePreset()
+        private bool CanSetUpClock()
         {
-            if (isStarted || (chessManager != null && chessManager.inProgress)) return;
-            _SetTime(NextPreset(timeWhite), true);
+            return !isStarted && (chessManager == null || !chessManager.inProgress);
         }
 
-        [PublicAPI] public void _CycleBlackPreset()
+        private void StepBothClocks(bool up)
         {
-            if (isStarted || (chessManager != null && chessManager.inProgress)) return;
-            _SetTime(NextPreset(timeBlack), false);
+            if (!CanSetUpClock()) return;
+            _SetTimeBothSides(StepPreset(timePresets, Mathf.Max(timeWhite, timeBlack), up));
         }
+
+        [PublicAPI] public void _TimeDown() { StepBothClocks(false); }
+        [PublicAPI] public void _TimeUp() { StepBothClocks(true); }
+
+        private void CyclePreset(bool white)
+        {
+            if (!CanSetUpClock()) return;
+            float current = white ? timeWhite : timeBlack;
+            float next = StepPreset(timePresets, current, true);
+            _SetTime(next > current ? next : 0f, white);
+        }
+
+        /// <summary>Changes one player's clock alone, for games with a time handicap.</summary>
+        [PublicAPI] public void _CycleWhitePreset() { CyclePreset(true); }
+        [PublicAPI] public void _CycleBlackPreset() { CyclePreset(false); }
 
         public void _RestoreClockState(float whiteTime, float blackTime, bool whiteSide, bool started)
         {
@@ -181,21 +198,17 @@ namespace Emychess
             _RefreshDisplay();
         }
 
-        /// <summary>Cycles through common Fischer increment values before the clock starts.</summary>
-        [PublicAPI] public void _CycleIncrement()
+        private void StepIncrement(bool up)
         {
-            if (isStarted || (chessManager != null && chessManager.inProgress)) return;
+            if (!CanSetUpClock()) return;
             Networking.SetOwner(Networking.LocalPlayer, gameObject);
-            if (incrementSeconds < 1f) incrementSeconds = 1f;
-            else if (incrementSeconds < 2f) incrementSeconds = 2f;
-            else if (incrementSeconds < 3f) incrementSeconds = 3f;
-            else if (incrementSeconds < 5f) incrementSeconds = 5f;
-            else if (incrementSeconds < 10f) incrementSeconds = 10f;
-            else if (incrementSeconds < 15f) incrementSeconds = 15f;
-            else if (incrementSeconds < 30f) incrementSeconds = 30f;
-            else incrementSeconds = 0f;
+            incrementSeconds = StepPreset(incrementPresets, incrementSeconds, up);
             _RefreshDisplay();
         }
+
+        [PublicAPI] public void _IncrementDown() { StepIncrement(false); }
+        [PublicAPI] public void _IncrementUp() { StepIncrement(true); }
+
         /// <summary>
         /// Start the timer for the specified side
         /// </summary>

@@ -23,17 +23,21 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _DarkTex:
+        m_Texture: {fileID: 2800000, guid: 9678ef47a5b4578df6245be30d135f47, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: 2657621263c0d134b818420bc0a1a51a, type: 3}
+        m_Texture: {fileID: 2800000, guid: c16e604664e4564be53cb213bdd98922, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Glossiness: 0
+    - _Glossiness: 0.2
     - _IndicatorGlow: 0.62
+    - _LightGrain: 0.35
     - _LastMoveLineWidth: 0.035
     - _Metallic: 0
-    - _TextureOpacity: 0.72
     m_Colors:
     - _BlackPathwayAccentColor: {r: 0.42, g: 0.9, b: 0.47, a: 1}
     - _BlackPathwayColor: {r: 0.42, g: 0.9, b: 0.47, a: 1}
@@ -43,8 +47,8 @@ Material:
     - _CheckGlowColor: {r: 0.78431374, g: 0.19607843, b: 0.25882354, a: 0.3}
     - _CheckInnerBorderColor: {r: 0.6627451, g: 0.18431373, b: 0.24313726, a: 0.85}
     - _CheckOuterBorderColor: {r: 0.83137256, g: 0.2784314, b: 0.3254902, a: 1}
-    - _Color1: {r: 0, g: 0, b: 0, a: 1}
-    - _Color2: {r: 1, g: 0.90123314, b: 0.8160377, a: 1}
+    - _Color1: {r: 0.449, g: 0.375, b: 0.291, a: 1}
+    - _Color2: {r: 0.833, g: 0.730, b: 0.581, a: 1}
     - _Indicator1: {r: 0.61176, g: 0.68627, b: 0.53333, a: 1}
     - _Indicator2: {r: 0.7764706, g: 0.23921569, b: 0.2901961, a: 1}
     - _Indicator3: {r: 0.42, g: 0.9, b: 0.47, a: 1}

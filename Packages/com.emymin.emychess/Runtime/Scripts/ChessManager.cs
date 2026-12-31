@@ -99,10 +99,16 @@ namespace Emychess
         public GameObject[] drawPrompts;
         public Text[] drawPromptLabels;
 
-        [Header("Clock side: one page of the floating screen shows at a time")]
+        [Header("Game modes, across the middle of the board until the game starts")]
         public GameObject setupPanel;
         public GameObject standardModeMarker;
+        public GameObject chess960Marker;
         public GameObject freePlacementMarker;
+
+        [Header("Clock side: one page of the floating screen shows at a time")]
+        [Tooltip("Buttons that change the time and the increment.")]
+        public GameObject clockSetupButtons;
+        public Text gameModeLabel;
         public GameObject clearBoardPanel;
         public GameObject restartButton;
         public Text restartLabel;
@@ -184,7 +190,7 @@ namespace Emychess
         public GameObject[] whiteGraveyardPieces;
         public GameObject[] blackGraveyardPieces;
         [Tooltip("Distance between captured pieces. They fill rows of eight.")]
-        public float graveyardSpacing = 0.95f;
+        public float graveyardSpacing = 0.76f;
 
         [Header("Board resize")]
         [Tooltip("The playable Board transform only. The wooden setting and clock stay fixed.")]
@@ -337,7 +343,11 @@ namespace Emychess
         private bool evalBarAnimationInitialized;
         private bool evalBarAnimating;
 
-        private const string CanonicalStartingPosition = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+        private const string StandardStartRank = "RNBQKBNR";
+        /// <summary>Chess 960 is selected: random starting positions, and the king castles by moving onto its rook.</summary>
+        [UdonSynced][HideInInspector] public bool chess960;
+        /// <summary>White's first rank at the start of the game, a-file first. Black mirrors it.</summary>
+        [UdonSynced][HideInInspector] public string startRank = StandardStartRank;
         private bool startPositionSafetyPending;
         private int startPositionSafetyPasses;
 
@@ -657,7 +667,7 @@ namespace Emychess
             string flipLabel = spectatorBlackAtBottom ? "Black at bottom" : "White at bottom";
             if (spectatorFrontFlipLabel != null) spectatorFrontFlipLabel.text = flipLabel;
             if (spectatorBackFlipLabel != null) spectatorBackFlipLabel.text = flipLabel;
-            spectatorViewLabel.text = localSpectatorVisible ? "2D board: on" : "2D board: off";
+            spectatorViewLabel.text = localSpectatorVisible ? "Close 2D View" : "2D View";
         }
 
         private void ConfigureLocalSpectatorPassThrough()
@@ -848,9 +858,12 @@ namespace Emychess
             menuPanel.SetActive(menuVisible);
             pgnPanel.SetActive(replayModeVisible && !menuVisible);
             replayPanel.SetActive(replayPage && !menuVisible);
-            setupPanel.SetActive(!inProgress && !replayPage && !menuVisible);
+            setupPanel.SetActive(!inProgress && !replayPage);
+            clockSetupButtons.SetActive(!inProgress);
+            gameModeLabel.text = !inProgress ? "" : anarchy ? "Free placement" : chess960 ? "Chess 960" : "Standard mode";
             clearBoardPanel.SetActive(anarchy && canAct && localIsSeated && !replayPage && !menuVisible);
-            standardModeMarker.SetActive(!anarchy);
+            standardModeMarker.SetActive(!anarchy && !chess960);
+            chess960Marker.SetActive(chess960);
             freePlacementMarker.SetActive(anarchy);
             restartButton.SetActive(localIsSeated && canAct);
             undoButton.SetActive(localIsSeated && inProgress && replayPlyCount > 0 && replayPly == replayPlyCount);
@@ -1470,42 +1483,47 @@ namespace Emychess
         {
             return (isWhiteRegistered && (GetPlayer(true) == player)) || (isBlackRegistered && (GetPlayer(false) == player));
         }
-        /// <summary>
-        /// Standard and Free Placement are available. The legacy anarchy field
-        /// remains as the synced backing value for existing scenes.
-        /// </summary>
-        /// <param name="anarchy"></param>
-        public void SetGameMode(bool anarchy)
+        /// <summary>Lets a seated player choose the mode of the next game; the table's owner applies it.</summary>
+        private void RequestGameMode(string ownerEvent)
         {
             VRCPlayerApi localPlayer = Networking.LocalPlayer;
             if (inProgress || startPositionSafetyPending || localPlayer == null || !isRegistered(localPlayer)) return;
-            if (Networking.IsOwner(gameObject)) ApplyGameModeOwner(anarchy);
-            else SendCustomNetworkEvent(NetworkEventTarget.Owner,
-                anarchy ? nameof(SetFreePlacementGameModeOwner) : nameof(SetStandardGameModeOwner));
+            if (Networking.IsOwner(gameObject)) SendCustomEvent(ownerEvent);
+            else SendCustomNetworkEvent(NetworkEventTarget.Owner, ownerEvent);
         }
 
-        private void ApplyGameModeOwner(bool freePlacement)
+        /// <summary>
+        /// Selects a mode and sets up its starting position. Chess 960 draws a new
+        /// position each time; choosing another mode again changes nothing.
+        /// </summary>
+        private void ApplyGameModeOwner(bool freePlacement, bool randomStart)
         {
             if (!Networking.IsOwner(gameObject) || inProgress || startPositionSafetyPending) return;
+            if (!randomStart && !chess960 && anarchy == freePlacement) return;
             board.currentRules.SetAnarchy(freePlacement);
             anarchy = freePlacement;
-            board._ClearIndicators();
-            _RefreshUI();
-            SetLogText(freePlacement ? "Free Placement enabled." : "Free Placement disabled.");
+            chess960 = randomStart;
+            ChooseStartRank();
+            // The previous game ends here: its record would treat the new position as a replay.
+            ResetGameRecord();
+            currentSide = true;
+            board._ResetBoard();
             UpdateBoardSnapshot();
+            _RefreshUI();
             RequestSerialization();
         }
 
-        [PublicAPI] public void SetStandardGameModeOwner() { ApplyGameModeOwner(false); }
-        [PublicAPI] public void SetFreePlacementGameModeOwner() { ApplyGameModeOwner(true); }
-        [PublicAPI] public void _SetStandardGameMode()
+        private void ChooseStartRank()
         {
-            SetGameMode(false);
+            startRank = chess960 ? board.currentRules.GetChess960Rank(UnityEngine.Random.Range(0, 960)) : StandardStartRank;
         }
-        [PublicAPI] public void _SetFreePlacementGameMode()
-        {
-            SetGameMode(true);
-        }
+
+        [PublicAPI] public void SetStandardGameModeOwner() { ApplyGameModeOwner(false, false); }
+        [PublicAPI] public void SetChess960GameModeOwner() { ApplyGameModeOwner(false, true); }
+        [PublicAPI] public void SetFreePlacementGameModeOwner() { ApplyGameModeOwner(true, false); }
+        [PublicAPI] public void _SetStandardGameMode() { RequestGameMode(nameof(SetStandardGameModeOwner)); }
+        [PublicAPI] public void _SetChess960GameMode() { RequestGameMode(nameof(SetChess960GameModeOwner)); }
+        [PublicAPI] public void _SetFreePlacementGameMode() { RequestGameMode(nameof(SetFreePlacementGameModeOwner)); }
 
         /// <summary>
         /// Free Placement has no turns, so every change publishes the position itself.
@@ -1626,7 +1644,8 @@ namespace Emychess
 
         public string BuildSan(Piece piece, int toX, int toY, bool capture)
         {
-            if (piece.type == "king" && Mathf.Abs(toX - piece.x) == 2) return toX > piece.x ? "O-O" : "O-O-O";
+            Piece castlingRook = board.currentRules.GetCastlingRookForMove(piece, toX, toY, board.grid, board);
+            if (castlingRook != null) return castlingRook.x > piece.x ? "O-O" : "O-O-O";
             string san = PieceLetter(piece.type);
             if (piece.type == "pawn")
             {
@@ -1740,6 +1759,13 @@ namespace Emychess
             return value.Replace("\\", "\\\\").Replace("\"", "\\\"");
         }
 
+        /// <summary>White's first rank from a FEN.</summary>
+        private string GetFirstRank(string fen)
+        {
+            string placement = fen.Split(' ')[0];
+            return placement.Substring(placement.LastIndexOf('/') + 1);
+        }
+
         private string GetPgnResult()
         {
             if (IsGameFinished())
@@ -1787,6 +1813,11 @@ namespace Emychess
             string blackName = blackPlayer == null ? (pgnBlackName == "" ? "Black" : pgnBlackName) : blackPlayer.displayName;
             string moves = pgnMoveText.Trim();
             string movetext = WrapPgnMovetext(moves == "" ? result : moves + " " + result);
+            // Only a game that began from a shuffled first rank needs to state its start.
+            string startFen = replayFenHistory.Split('|')[0];
+            string firstRank = GetFirstRank(startFen);
+            bool shuffled = firstRank != StandardStartRank && board.currentRules.IsChess960Rank(firstRank);
+            string setup = shuffled ? "[Variant \"Chess960\"]\n[SetUp \"1\"]\n[FEN \"" + startFen + "\"]\n" : "";
             return "[Event \"VRChat EmyChess\"]\n" +
                    "[Site \"VRChat\"]\n" +
                    "[Date \"????.??.??\"]\n" +
@@ -1794,7 +1825,7 @@ namespace Emychess
                    "[White \"" + EscapePgnTag(whiteName) + "\"]\n" +
                    "[Black \"" + EscapePgnTag(blackName) + "\"]\n" +
                    "[Result \"" + result + "\"]\n" +
-                   "[Mode \"OTB\"]\n" +
+                   "[Mode \"OTB\"]\n" + setup +
                    "[PlyCount \"" + replayPlyCount.ToString() + "\"]\n\n" + movetext;
         }
 
@@ -1933,14 +1964,15 @@ namespace Emychess
             if (san == "O-O" || san == "0-0" || san == "O-O-O" || san == "0-0-0")
             {
                 Piece king = white ? board.whiteKing : board.blackKing;
-                if (king == null) return false;
-                int targetX = san.Length == 3 ? 6 : 2;
-                if (Mathf.Abs(targetX - king.x) != 2) return false; // a plain king step
-                lastAppliedFromIndex = board.GridToIndex(king.x, king.y);
-                lastAppliedToIndex = board.GridToIndex(targetX, white ? 0 : 7);
-                bool moved = board.currentRules.Move(king, targetX, white ? 0 : 7, board) != 0;
-                if (moved) board._RegenerateGrid();
-                return moved;
+                Piece castlingRook = board.currentRules.GetCastlingRook(king, san.Length == 3 ? 1 : -1, board.grid, board);
+                if (castlingRook == null) return false;
+                int fromX = king.x;
+                int targetX = board.currentRules.GetCastlingTargetFile(king, castlingRook, board);
+                if (board.currentRules.Move(king, targetX, king.y, board) == 0) return false;
+                lastAppliedFromIndex = board.GridToIndex(fromX, king.y);
+                lastAppliedToIndex = board.GridToIndex(king.x == fromX ? targetX : king.x, king.y);
+                board._RegenerateGrid();
+                return true;
             }
 
             string promotionType = "";
@@ -2054,6 +2086,11 @@ namespace Emychess
             UpdateBoardSnapshot();
             _RefreshUI();
             RequestSerialization();
+            return RejectPgn(message);
+        }
+
+        private bool RejectPgn(string message)
+        {
             SetLogText(message);
             SendCustomNetworkEvent(NetworkEventTarget.All, nameof(PlayInvalidPgnSfx));
             return false;
@@ -2061,8 +2098,18 @@ namespace Emychess
 
         public bool ImportPGN(string pgn)
         {
-            if (pgn == null || pgn.Trim() == "") { SetLogText("Invalid PGN: empty input."); SendCustomNetworkEvent(NetworkEventTarget.All, nameof(PlayInvalidPgnSfx)); return false; }
+            if (pgn == null || pgn.Trim() == "") return RejectPgn("Invalid PGN: empty input.");
+            string importedRank = StandardStartRank;
+            string setup = ExtractPgnTag(pgn, "FEN").Split(' ')[0];
+            if (setup != "")
+            {
+                importedRank = GetFirstRank(setup);
+                if (!board.currentRules.IsChess960Rank(importedRank) || setup != board.currentRules.GetStartPlacement(importedRank))
+                    return RejectPgn("Invalid PGN: the game must begin from a standard or Chess 960 starting position.");
+            }
             Networking.SetOwner(Networking.LocalPlayer, gameObject);
+            startRank = importedRank;
+            chess960 = importedRank != StandardStartRank;
             importingPgn = true;
             anarchy = false;
             board.currentRules.SetAnarchy(false);
@@ -2230,63 +2277,10 @@ namespace Emychess
 
             board._RegenerateGrid();
 
-            // Fix hasMoved and enPassant
+            // Castling and en passant rights are part of the position too.
             string[] fenParts = placement.Split(' ');
-            if (fenParts.Length >= 4)
-            {
-                string castling = fenParts[2];
-                string enPassant = fenParts[3];
-                
-                foreach (Piece p in board.GetAllPieces())
-                {
-                    if (p.type == "pawn")
-                    {
-                        p.hasMoved = p.white ? p.y != 1 : p.y != 6;
-                    }
-                    else if (p.type == "king")
-                    {
-                        if (p.white) p.hasMoved = !(castling.Contains("K") || castling.Contains("Q"));
-                        else p.hasMoved = !(castling.Contains("k") || castling.Contains("q"));
-                    }
-                    else if (p.type == "rook")
-                    {
-                        if (p.white && p.x == 7 && p.y == 0) p.hasMoved = !castling.Contains("K");
-                        else if (p.white && p.x == 0 && p.y == 0) p.hasMoved = !castling.Contains("Q");
-                        else if (!p.white && p.x == 7 && p.y == 7) p.hasMoved = !castling.Contains("k");
-                        else if (!p.white && p.x == 0 && p.y == 7) p.hasMoved = !castling.Contains("q");
-                        else p.hasMoved = true;
-                    }
-                    else
-                    {
-                        p.hasMoved = true;
-                    }
-                }
-
-                board.PawnThatDidADoublePushLastRound = null;
-                if (enPassant != "-")
-                {
-                    int epX = enPassant[0] - 'a';
-                    int epY = enPassant[1] - '1';
-                    int pawnY = epY == 2 ? 3 : 4;
-                    board.PawnThatDidADoublePushLastRound = board.GetPiece(epX, pawnY);
-                }
-            }
-            else
-            {
-                // Fallback for old save data that only has placement
-                foreach (Piece p in board.GetAllPieces())
-                {
-                    if (p.type == "pawn")
-                        p.hasMoved = p.white ? p.y != 1 : p.y != 6;
-                    else if (p.type == "king")
-                        p.hasMoved = p.white ? (p.x != 4 || p.y != 0) : (p.x != 4 || p.y != 7);
-                    else if (p.type == "rook")
-                        p.hasMoved = p.white ? (p.y != 0 || (p.x != 0 && p.x != 7)) : (p.y != 7 || (p.x != 0 && p.x != 7));
-                    else
-                        p.hasMoved = true;
-                }
-                board.PawnThatDidADoublePushLastRound = null;
-            }
+            foreach (Piece p in board.GetAllPieces()) p.hasMoved = board.HasMovedInFEN(p, fenParts[2]);
+            board.SetEnPassantFromFEN(fenParts[3]);
 
             return true;
         }
@@ -2465,7 +2459,7 @@ namespace Emychess
 
         private void DetectOpeningSfx()
         {
-            if (!enableOpeningSfx || importingPgn || anarchy || pgnMoveText == "") return;
+            if (!enableOpeningSfx || importingPgn || anarchy || chess960 || pgnMoveText == "") return;
             if (replayPlyCount >= LongestOpeningPlies) return; // counts the plies before this move
             string s = GetOpeningSequence();
 
@@ -3061,9 +3055,10 @@ namespace Emychess
             }
 
             board._RegenerateGrid();
-            if (board.GetPiecePlacement() != CanonicalStartingPosition)
+            string startPlacement = board.currentRules.GetStartPlacement(startRank);
+            if (board.GetPiecePlacement() != startPlacement)
             {
-                board.ReadFENString(CanonicalStartingPosition);
+                board.ReadFENString(startPlacement);
                 board._RegenerateGrid();
             }
 
@@ -3083,7 +3078,7 @@ namespace Emychess
             }
 
             startPositionSafetyPending = false;
-            if (board.GetPiecePlacement() != CanonicalStartingPosition)
+            if (board.GetPiecePlacement() != startPlacement)
             {
                 SetLogText("Start cancelled: board position could not be stabilized.");
                 board._ResetBoard();
@@ -3120,6 +3115,7 @@ namespace Emychess
             inProgress = false;
             hasLastMove = false;
             drawOfferSide = 0;
+            ChooseStartRank(); // a rematch in Chess 960 gets a new position
             board._ClearBoard();
             timer._ResetTimer(0);
             gameOverMessage._Reset();

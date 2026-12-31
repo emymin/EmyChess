@@ -320,29 +320,10 @@ namespace Emychess
             string castling = parts.Length > 2 ? parts[2] : "-";
             Piece[] activePieces = GetAllPieces();
             foreach (Piece piece in activePieces)
-            {
-                bool moved = true;
-                if (piece.type == "pawn") moved = piece.white ? piece.y != 1 : piece.y != 6;
-                else if (piece.type == "king")
-                    moved = piece.white ? !(castling.Contains("K") || castling.Contains("Q")) :
-                        !(castling.Contains("k") || castling.Contains("q"));
-                else if (piece.type == "rook")
-                {
-                    if (piece.white && piece.y == 0 && piece.x == 0) moved = !castling.Contains("Q");
-                    else if (piece.white && piece.y == 0 && piece.x == 7) moved = !castling.Contains("K");
-                    else if (!piece.white && piece.y == 7 && piece.x == 0) moved = !castling.Contains("q");
-                    else if (!piece.white && piece.y == 7 && piece.x == 7) moved = !castling.Contains("k");
-                }
-                piece._ApplyCachedStateLocal(piece.x, piece.y, piece.white, moved);
-            }
+                piece._ApplyCachedStateLocal(piece.x, piece.y, piece.white, HasMovedInFEN(piece, castling));
 
             _RegenerateGrid();
-            if (parts.Length > 3 && parts[3] != "-")
-            {
-                int epX = parts[3][0] - 'a';
-                int epY = parts[3][1] - '1';
-                PawnThatDidADoublePushLastRound = GetPiece(epX, epY == 2 ? 3 : 4);
-            }
+            SetEnPassantFromFEN(parts.Length > 3 ? parts[3] : "-");
             return GetPiecePlacement() == placement;
         }
 
@@ -399,26 +380,77 @@ namespace Emychess
             return result;
         }
 
-        /// <summary>Build a complete FEN snapshot of the current standard-game state.</summary>
+        /// <summary>
+        /// Whether a piece counts as moved in a position described by a FEN: the
+        /// castling field decides for kings and rooks, the rank for pawns.
+        /// </summary>
+        public bool HasMovedInFEN(Piece piece, string castling)
+        {
+            if (piece.type == "pawn") return piece.y != (piece.white ? 1 : 6);
+            if (piece.type != "king" && piece.type != "rook") return true;
+            Piece king = piece.white ? whiteKing : blackKing;
+            if (king == null || king.y != (king.white ? 0 : 7)) return true;
+            Piece queenSideRook = GetCastlingRookInFEN(king, -1, castling);
+            Piece kingSideRook = GetCastlingRookInFEN(king, 1, castling);
+            if (piece == king) return queenSideRook == null && kingSideRook == null;
+            return piece != queenSideRook && piece != kingSideRook;
+        }
+
+        /// <summary>Remembers the pawn that can be captured en passant, from the FEN field that names the square behind it.</summary>
+        public void SetEnPassantFromFEN(string square)
+        {
+            PawnThatDidADoublePushLastRound = square == "-" ? null : GetPiece(square[0] - 'a', square[1] == '3' ? 3 : 4);
+        }
+
+        private Piece GetCastlingRookInFEN(Piece king, int side, string castling)
+        {
+            for (int x = king.x + side; x >= 0 && x <= 7; x += side)
+            {
+                Piece rook = GetPiece(x, king.y);
+                if (rook == null || rook.type != "rook" || rook.white != king.white) continue;
+                if (castling.Contains(GetFileLetter(x, king.white)) ||
+                    (IsOutermostRook(rook, side) && castling.Contains(GetCastlingSideLetter(side, king.white)))) return rook;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// One side's letter for the FEN castling field (X-FEN): K or Q, or the rook's
+        /// file if another rook stands further out. Only Chess 960 can need the file.
+        /// </summary>
+        private string GetCastlingLetter(Piece king, int side)
+        {
+            Piece rook = currentRules.GetCastlingRook(king, side, grid, this);
+            if (rook == null) return "";
+            return IsOutermostRook(rook, side) ? GetCastlingSideLetter(side, king.white) : GetFileLetter(rook.x, king.white);
+        }
+
+        private string GetCastlingSideLetter(int side, bool white)
+        {
+            string letter = side > 0 ? "k" : "q";
+            return white ? letter.ToUpper() : letter;
+        }
+
+        private string GetFileLetter(int x, bool white)
+        {
+            return ((char)((white ? 'A' : 'a') + x)).ToString();
+        }
+
+        private bool IsOutermostRook(Piece rook, int side)
+        {
+            for (int x = rook.x + side; x >= 0 && x <= 7; x += side)
+            {
+                Piece other = GetPiece(x, rook.y);
+                if (other != null && other.type == "rook" && other.white == rook.white) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Build a complete FEN snapshot of the current game state.</summary>
         public string GetFENString(bool whiteToMove, int halfmoveClock, int fullmoveNumber)
         {
-            string castling = "";
-            Piece wk = GetPiece(4, 0);
-            Piece bk = GetPiece(4, 7);
-            Piece wrA = GetPiece(0, 0);
-            Piece wrH = GetPiece(7, 0);
-            Piece brA = GetPiece(0, 7);
-            Piece brH = GetPiece(7, 7);
-            if (wk != null && wk.type == "king" && wk.white && !wk.hasMoved)
-            {
-                if (wrH != null && wrH.type == "rook" && wrH.white && !wrH.hasMoved) castling += "K";
-                if (wrA != null && wrA.type == "rook" && wrA.white && !wrA.hasMoved) castling += "Q";
-            }
-            if (bk != null && bk.type == "king" && !bk.white && !bk.hasMoved)
-            {
-                if (brH != null && brH.type == "rook" && !brH.white && !brH.hasMoved) castling += "k";
-                if (brA != null && brA.type == "rook" && !brA.white && !brA.hasMoved) castling += "q";
-            }
+            string castling = GetCastlingLetter(whiteKing, 1) + GetCastlingLetter(whiteKing, -1) +
+                              GetCastlingLetter(blackKing, 1) + GetCastlingLetter(blackKing, -1);
             if (castling == "") castling = "-";
 
             string enPassant = "-";
@@ -596,9 +628,9 @@ namespace Emychess
                 Interactions.LegalMoveTarget target = legalMoveTargets[index];
                 if (target != null) target.gameObject.SetActive(true);
 
-                Piece capturedPiece = GetPiece((int)legalMove.x, (int)legalMove.y);
-                if (capturedPiece != null && capturedPiece.white != piece.white)
-                    capturedPiece.SetDesktopCaptureTarget(true);
+                // An enemy piece to capture, or in Chess 960 the own rook to castle with.
+                Piece targetPiece = GetPiece((int)legalMove.x, (int)legalMove.y);
+                if (targetPiece != null) targetPiece.SetDesktopCaptureTarget(true);
             }
         }
 
@@ -719,15 +751,6 @@ namespace Emychess
             {
                 int dir = piece.white ? -1 : 1;
                 SetGridPiece(tx, ty + dir, null, grid);
-            }
-            if (piece.type == "king" && Mathf.Abs(tx - ox) == 2)
-            {
-                int dir = Mathf.Min(tx, ox) == tx ? -1 : 1;
-                int rookX = dir == 1 ? 7 : 0;
-                // Move the rook here instead of calling this method again: Udon
-                // shares a method's variables between nested calls.
-                SetGridPiece(tx - dir, ty, GetGridPiece(rookX, oy, grid), grid);
-                SetGridPiece(rookX, oy, null, grid);
             }
             SetGridPiece(tx, ty, piece, grid);
             SetGridPiece(ox, oy, null, grid);

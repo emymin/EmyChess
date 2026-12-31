@@ -295,7 +295,7 @@ namespace Emychess
             DisableInteractive = !desktop || (!grabbable && !desktopCaptureTarget);
         }
 
-        /// <summary>Locally highlights an enemy piece that can be captured by the selected piece.</summary>
+        /// <summary>Locally highlights a piece the selected piece can move onto: an enemy to capture, or in Chess 960 the rook to castle with.</summary>
         public void SetDesktopCaptureTarget(bool enabled)
         {
             desktopCaptureTarget = enabled;
@@ -415,7 +415,8 @@ namespace Emychess
             int oldy = y;
             bool freePlacementSameSquare = board.currentRules.anarchy && oldx == newx && oldy == newy;
             int moveResult = 0;
-            bool wasCapture = board.GetPiece(newx, newy) != null || (type == "pawn" && oldx != newx);
+            bool castles = !board.currentRules.anarchy && board.currentRules.GetCastlingRookForMove(this, newx, newy, board.grid, board) != null;
+            bool wasCapture = !castles && (board.GetPiece(newx, newy) != null || (type == "pawn" && oldx != newx));
             string san = "";
             if (!board.currentRules.anarchy && !replayAnalysis) san = board.chessManager.BuildSan(this, newx, newy, wasCapture);
             if (board.currentRules.anarchy) { moveResult = board.currentRules.Move(this, newx, newy, board); }
@@ -425,7 +426,7 @@ namespace Emychess
             {
                 if (!board.currentRules.anarchy && !replayAnalysis) board.chessManager.PrepareMoveRecord(san, type == "pawn", wasCapture);
                 if (freePlacementSameSquare) board.chessManager.ClearPositionIndicators();
-                else board.chessManager.RecordLastMove(oldx, oldy, newx, newy);
+                else board.chessManager.RecordLastMove(oldx, oldy, x == oldx && y == oldy ? newx : x, y); // a Chess 960 king can castle without leaving its square
                 if (moveResult == 1)
                 {
                     SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, nameof(PieceMovedAudio));
