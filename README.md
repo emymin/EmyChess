@@ -20,7 +20,7 @@ This board was made with Unity 2022.3.22f1 and VRChat Worlds SDK 3.10.4, which i
 ### Installation
 1. Copy `Packages/com.emymin.emychess` into the `Packages` folder of your project
 2. Let the scripts compile
-3. Drag `EmyChess+table-v2.5.3 (dengan updated PGN n lichess API)` from Packages/EmyChess/Runtime into the scene
+3. Drag `EmyChess+table-v2.5.3` from Packages/EmyChess/Runtime into the scene
 4. Position and scale as desired
 
 ### Known issue

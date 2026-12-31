@@ -96,7 +96,7 @@ namespace Emychess.Interactions
                     // Free Placement replaces a piece; it is not a chess capture,
                     // so do not add material score or graveyard entries.
                     if (captured != null) captured._ReturnToPool();
-                    board._RegenerateGrid();
+                    board.chessManager.PublishFreePlacement();
                     spawned.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, nameof(spawned.PieceMovedAudio));
                 }
             }

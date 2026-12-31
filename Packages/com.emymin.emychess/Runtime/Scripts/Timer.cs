@@ -273,6 +273,7 @@ namespace Emychess
         }
         [PublicAPI] public void _ResetTimerEvent()
         {
+            if (chessManager != null && chessManager.inProgress) return;
             _ResetTimer(0);
         }
         /// <summary>
@@ -344,7 +345,14 @@ namespace Emychess
             {
                 _SetTime(0f, isCurrentSideWhite);
                 isStarted = false;
-                chessManager.gameOverMessage._SetGameOverMessage(3, !isCurrentSideWhite);
+                bool winningSide = !isCurrentSideWhite;
+                if (chessManager.board.currentRules.HasInsufficientMaterial(winningSide, chessManager.board))
+                {
+                    chessManager.gameOverMessage._SetGameOverMessage(8, winningSide);
+                    chessManager.SendCustomNetworkEvent(NetworkEventTarget.All, nameof(ChessManager.PlayDrawSfx));
+                    return;
+                }
+                chessManager.gameOverMessage._SetGameOverMessage(3, winningSide);
                 SendCustomNetworkEvent(NetworkEventTarget.All, nameof(PlayTimeUpVictory));
             }
         }
