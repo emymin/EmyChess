@@ -79,7 +79,6 @@ namespace Emychess
         [UdonSynced][HideInInspector] public string pgnResult = "*";
         [UdonSynced][HideInInspector] public string pgnWhiteName = "";
         [UdonSynced][HideInInspector] public string pgnBlackName = "";
-        [UdonSynced][HideInInspector] public string matchId = "";
         [UdonSynced][HideInInspector] public int replayPly;
         [UdonSynced][HideInInspector] public int replayPlyCount;
         [UdonSynced][HideInInspector] public string replayFenHistory = "";
@@ -333,11 +332,6 @@ namespace Emychess
         private byte replaySnapshotRefreshPassesRemaining;
         private bool replaySerializationQueued;
         private float replaySerializationNotBefore;
-        private string lastLoggedMatchId = "";
-        private byte pendingResultLogState;
-        private bool pendingResultWinningSide;
-        private bool resultLogQueued;
-        private byte resultLogAttempts;
         private byte pendingRegistrationSide;
         private byte registrationRequestAttempts;
         private byte destructiveHoldAction;
@@ -346,9 +340,6 @@ namespace Emychess
         private string destructiveHoldIdleText = "";
         private const string BoardScalePlayerDataKey = "EmyChess.BoardScale.v1";
         private const float ReplaySerializationDebounceSeconds = 0.08f;
-        private const string ResultLogMarker = "[EMYCHESS_RESULT_V1]";
-        private const float ResultLogDelaySeconds = 0.5f;
-        private const byte MaximumResultLogAttempts = 120;
         private const float RegistrationInitialDelaySeconds = 0.35f;
         private const float RegistrationRetryDelaySeconds = 0.75f;
         private const byte MaximumRegistrationRequestAttempts = 12;
@@ -1302,7 +1293,6 @@ namespace Emychess
                 pgnResult = "*";
                 pgnWhiteName = "";
                 pgnBlackName = "";
-                matchId = "";
                 replayPly = 0;
                 replayPlyCount = 0;
                 replayFenHistory = "";
@@ -2107,16 +2097,9 @@ namespace Emychess
 
         private string GetPgnResult()
         {
-            string result = pgnResult == "" ? "*" : pgnResult;
-            if (gameOverMessage != null)
-            {
-                if (gameOverMessage.gameOverState == 1 || gameOverMessage.gameOverState == 3 || gameOverMessage.gameOverState == 4)
-                    result = gameOverMessage.winningSide ? "1-0" : "0-1";
-                else if (gameOverMessage.gameOverState == 2 || gameOverMessage.gameOverState == 5 ||
-                         gameOverMessage.gameOverState == 6 || gameOverMessage.gameOverState == 7 ||
-                         gameOverMessage.gameOverState == 8) result = "1/2-1/2";
-            }
-            return result;
+            if (IsGameFinished())
+                return ResultForTerminalState(gameOverMessage.gameOverState, gameOverMessage.winningSide);
+            return pgnResult == "" ? "*" : pgnResult;
         }
 
         private void SetPgnOutput(string value)
@@ -2172,13 +2155,6 @@ namespace Emychess
                    "[PlyCount \"" + replayPlyCount.ToString() + "\"]\n\n" + movetext;
         }
 
-        private string BuildMatchId()
-        {
-            return Networking.GetServerTimeInMilliseconds().ToString() + "-" +
-                   whitePlayerId.ToString() + "-" + blackPlayerId.ToString() + "-" +
-                   boardRevision.ToString();
-        }
-
         private string ResultForTerminalState(byte state, bool winningSide)
         {
             if (state == 1 || state == 3 || state == 4) return winningSide ? "1-0" : "0-1";
@@ -2186,77 +2162,13 @@ namespace Emychess
             return "*";
         }
 
-        private string EncodeResultLogField(string value)
+        /// <summary>
+        /// Keeps the PGN result on every client, so it survives End Game and does
+        /// not depend on whether the manager or the game-over message syncs first.
+        /// </summary>
+        public void SetFinalResult(byte state, bool winningSide)
         {
-            if (value == null) return "";
-            // Percent-encode the record delimiters and line breaks. Unicode names
-            // remain readable and the Python bridge reverses these replacements.
-            return value.Replace("%", "%25")
-                        .Replace("|", "%7C")
-                        .Replace("\r", "%0D")
-                        .Replace("\n", "%0A");
-        }
-
-        /// <summary>Queues one output-log record when a synchronized game result arrives.</summary>
-        [PublicAPI] public void QueueFinalResultLog(int terminalState, bool winningSide)
-        {
-            if (terminalState < 1 || terminalState > 8) return;
-
-            byte state = (byte)terminalState;
-            string finalResult = ResultForTerminalState(state, winningSide);
-            if (finalResult == "*") return;
-
-            // Keep ExportPGN correct even when the GameOverMessage sync arrives
-            // before the ChessManager sync (notably for timeout results).
-            pgnResult = finalResult;
-            pendingResultLogState = state;
-            pendingResultWinningSide = winningSide;
-            if (lastLoggedMatchId == matchId && matchId != "") return;
-            if (resultLogQueued) return;
-
-            resultLogAttempts = 0;
-            resultLogQueued = true;
-            SendCustomEventDelayedSeconds(nameof(_TryLogFinalResult), ResultLogDelaySeconds);
-        }
-
-        [PublicAPI] public void _TryLogFinalResult()
-        {
-            resultLogQueued = false;
-            if (pendingResultLogState == 0) return;
-            if (matchId != "" && lastLoggedMatchId == matchId)
-            {
-                pendingResultLogState = 0;
-                return;
-            }
-
-            string finalResult = ResultForTerminalState(pendingResultLogState, pendingResultWinningSide);
-            if (matchId == "" || finalResult == "*")
-            {
-                resultLogAttempts++;
-                if (resultLogAttempts >= MaximumResultLogAttempts)
-                {
-                    Debug.LogWarning(ResultLogMarker + " result record was not written because synchronized match data never became ready.");
-                    pendingResultLogState = 0;
-                    return;
-                }
-                resultLogQueued = true;
-                SendCustomEventDelayedSeconds(nameof(_TryLogFinalResult), ResultLogDelaySeconds);
-                return;
-            }
-
-            pgnResult = finalResult;
-            string pgn = ExportPGN();
-            Debug.Log(ResultLogMarker +
-                      "|match_id=" + EncodeResultLogField(matchId) +
-                      "|white=" + EncodeResultLogField(pgnWhiteName) +
-                      "|black=" + EncodeResultLogField(pgnBlackName) +
-                      "|result=" + EncodeResultLogField(finalResult) +
-                      "|termination=" + pendingResultLogState.ToString() +
-                      "|pgn=" + EncodeResultLogField(pgn));
-
-            lastLoggedMatchId = matchId;
-            pendingResultLogState = 0;
-            resultLogAttempts = 0;
+            pgnResult = ResultForTerminalState(state, winningSide);
         }
 
         [PublicAPI] public void _ExportPGNToUI()
@@ -2487,10 +2399,6 @@ namespace Emychess
             pgnResult = "*";
             pgnWhiteName = "";
             pgnBlackName = "";
-            matchId = "";
-            pendingResultLogState = 0;
-            resultLogQueued = false;
-            resultLogAttempts = 0;
             replayPly = 0;
             replayPlyCount = 0;
             replayFenHistory = "";
@@ -3462,10 +3370,6 @@ namespace Emychess
             pgnResult = "*";
             pgnWhiteName = "";
             pgnBlackName = "";
-            matchId = "";
-            pendingResultLogState = 0;
-            resultLogQueued = false;
-            resultLogAttempts = 0;
             replayPly = 0;
             replayPlyCount = 0;
             detectedOpeningSfxIndex = 0;
@@ -3541,7 +3445,6 @@ namespace Emychess
             VRCPlayerApi blackPlayer = GetPlayer(false);
             pgnWhiteName = whitePlayer == null ? "White" : whitePlayer.displayName;
             pgnBlackName = blackPlayer == null ? "Black" : blackPlayer.displayName;
-            matchId = BuildMatchId();
             timer._StartCountDown(true);
             replayFenHistory = board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
             replayClockHistory = GetClockSnapshot();

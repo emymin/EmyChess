@@ -99,7 +99,7 @@ namespace Emychess.Misc
         {
             _Refresh();
             if (gameOverState != 0 && chessManager != null)
-                chessManager.QueueFinalResultLog(gameOverState, winningSide);
+                chessManager.SetFinalResult(gameOverState, winningSide);
         }
 
         /// <summary>
@@ -115,7 +115,7 @@ namespace Emychess.Misc
             gameOverState = (byte)type;
             this.winningSide = winningSide;
             if (chessManager != null && chessManager.timer != null) chessManager.timer._StopForGameOver();
-            if (chessManager != null) chessManager.QueueFinalResultLog(type, winningSide);
+            if (chessManager != null) chessManager.SetFinalResult(gameOverState, winningSide);
             _Refresh();
             RequestSerialization();
         }

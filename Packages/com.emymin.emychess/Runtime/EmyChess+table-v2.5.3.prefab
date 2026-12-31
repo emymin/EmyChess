@@ -16101,7 +16101,6 @@ MonoBehaviour:
   pgnResult: '*'
   pgnWhiteName: 
   pgnBlackName: 
-  matchId: 
   replayPly: 0
   replayPlyCount: 0
   replayFenHistory: 
@@ -60061,7 +60060,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8203386409803480083}
   m_Layer: 0
-  m_Name: EmyChess+table-v2.5.3 (dengan updated PGN n lichess API)
+  m_Name: EmyChess+table-v2.5.3
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
