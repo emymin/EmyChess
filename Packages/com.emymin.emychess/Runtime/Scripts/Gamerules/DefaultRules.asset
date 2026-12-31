@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c333ccfdd0cbdbc4ca30cef2dd6e6b9b, type: 3}
   m_Name: DefaultRules
   m_EditorClassIdentifier: 
-  serializedUdonProgramAsset: {fileID: 11400000, guid: 3d36e70702d53d340869c4d4e046837b,
+  serializedUdonProgramAsset: {fileID: 11400000, guid: 665b636b12488f945b2344856cd86724,
     type: 2}
   udonAssembly: 
   assemblyError: 

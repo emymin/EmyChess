@@ -1,4 +1,4 @@
-﻿
+
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
@@ -41,6 +41,11 @@ namespace Emychess
         /// </summary>
         [HideInInspector]
         private float[] IndicatorArray;
+        private bool hasPrimaryCheckRoute;
+        private bool hasSecondaryCheckRoute;
+        private Vector2 primaryCheckRouteFrom;
+        private Vector2 secondaryCheckRouteFrom;
+        private Vector2 checkRouteTo;
         [HideInInspector]
         public Piece whiteKing;
         [HideInInspector]
@@ -56,6 +61,12 @@ namespace Emychess
         public GameObject[] piecePrefabs;
         [HideInInspector]
         public int[] pieceAmounts;
+
+        [Header("Desktop click-to-move")]
+        [Tooltip("One local interaction target per square, ordered with GridToIndex(x, y).")]
+        [HideInInspector]
+        public Interactions.LegalMoveTarget[] legalMoveTargets;
+        private Piece selectedDesktopPiece;
         
         /// <summary>
         /// Get VRC Object pool that contains pieces of a specific type, to spawn/recall pieces
@@ -83,7 +94,7 @@ namespace Emychess
         {
             VRCObjectPool pool = GetPool(type);
             int count = 0;
-            if (pool == null) { Debug.LogError("[ChessManager] "+"Couldn't find pool for type " + type); }
+            if (pool == null) { Debug.LogError("Couldn't find pool for type " + type); }
             else
             {
                 foreach(GameObject obj in pool.Pool)
@@ -124,7 +135,10 @@ namespace Emychess
             {
                 if ((pieces[0] == whiteKing || pieces[0] == blackKing) && (pieces[1] == whiteKing || pieces[1] == blackKing))
                 {
-                    return 1;
+                    // Two kings cannot checkmate each other. Treat this as the
+                    // automatic insufficient-material draw instead of awarding
+                    // the player who captured the final non-king piece a win.
+                    return 8;
                 }
             }
             foreach(Piece piece in pieces)
@@ -182,6 +196,24 @@ namespace Emychess
             }
         }
 
+        /// <summary>Allow a registered analyst to move the active side in replay.</summary>
+        public void _SetSidePiecesGrabbable(bool white, bool enabled)
+        {
+            foreach (Piece piece in GetAllPieces())
+            {
+                piece.SetGrabbable(enabled && piece.white == white && chessManager.inProgress);
+            }
+        }
+
+        /// <summary>Free Placement lets either registered player reposition any piece.</summary>
+        public void _SetAllPiecesGrabbable(bool enabled)
+        {
+            foreach (Piece piece in GetAllPieces())
+            {
+                piece.SetGrabbable(enabled && chessManager.inProgress);
+            }
+        }
+
         /// <summary>
         /// Make all pieces ungrabbable
         /// </summary>
@@ -198,11 +230,14 @@ namespace Emychess
         /// </summary>
         public void _ClearBoard()
         {
-            Debug.Log("[ChessManager] Clearing Board");
             foreach(Piece piece in GetAllPieces())
             {
-                piece._Capture();
+                piece._ReturnToPool();
             }
+            whiteKing = null;
+            blackKing = null;
+            PawnThatDidADoublePushLastRound = null;
+            _RegenerateGrid();
         }
 
         /// <summary>
@@ -249,6 +284,158 @@ namespace Emychess
             {
                 bool white = substrings[1] == "w" ? true : false;
             }
+        }
+
+        /// <summary>
+        /// Rebuilds a late joiner's local pooled-piece view from the manager's synced
+        /// FEN cache. This never takes ownership or requests serialization.
+        /// </summary>
+        public bool _ApplyCachedFENLocal(string fen)
+        {
+            if (fen == null || fen == "") return false;
+
+            foreach (VRCObjectPool piecePool in piece_pools)
+            {
+                if (piecePool == null || piecePool.Pool == null) continue;
+                foreach (GameObject pooledObject in piecePool.Pool)
+                {
+                    if (pooledObject != null && pooledObject.activeSelf) pooledObject.SetActive(false);
+                }
+            }
+
+            whiteKing = null;
+            blackKing = null;
+            PawnThatDidADoublePushLastRound = null;
+            int x = 0;
+            int y = 7;
+            string[] parts = fen.Split(' ');
+            string placement = parts[0];
+            foreach (char character in placement)
+            {
+                if (character == '/') { x = 0; y--; continue; }
+                if (Char.IsDigit(character)) { x += int.Parse(character.ToString()); continue; }
+
+                bool isWhite = Char.IsUpper(character);
+                char lower = Char.ToLower(character);
+                string pieceType = lower == 'p' ? "pawn" : lower == 'n' ? "knight" :
+                    lower == 'b' ? "bishop" : lower == 'r' ? "rook" :
+                    lower == 'q' ? "queen" : lower == 'k' ? "king" : "";
+                if (pieceType == "" || SpawnCachedPieceLocal(x, y, isWhite, pieceType) == null) return false;
+                x++;
+            }
+
+            _RegenerateGrid();
+            string castling = parts.Length > 2 ? parts[2] : "-";
+            Piece[] activePieces = GetAllPieces();
+            foreach (Piece piece in activePieces)
+            {
+                bool moved = true;
+                if (piece.type == "pawn") moved = piece.white ? piece.y != 1 : piece.y != 6;
+                else if (piece.type == "king")
+                    moved = piece.white ? !(castling.Contains("K") || castling.Contains("Q")) :
+                        !(castling.Contains("k") || castling.Contains("q"));
+                else if (piece.type == "rook")
+                {
+                    if (piece.white && piece.y == 0 && piece.x == 0) moved = !castling.Contains("Q");
+                    else if (piece.white && piece.y == 0 && piece.x == 7) moved = !castling.Contains("K");
+                    else if (!piece.white && piece.y == 7 && piece.x == 0) moved = !castling.Contains("q");
+                    else if (!piece.white && piece.y == 7 && piece.x == 7) moved = !castling.Contains("k");
+                }
+                piece._ApplyCachedStateLocal(piece.x, piece.y, piece.white, moved);
+            }
+
+            _RegenerateGrid();
+            if (parts.Length > 3 && parts[3] != "-")
+            {
+                int epX = parts[3][0] - 'a';
+                int epY = parts[3][1] - '1';
+                PawnThatDidADoublePushLastRound = GetPiece(epX, epY == 2 ? 3 : 4);
+            }
+            return GetPiecePlacement() == placement;
+        }
+
+        private Piece SpawnCachedPieceLocal(int x, int y, bool isWhite, string pieceType)
+        {
+            VRCObjectPool piecePool = GetPool(pieceType);
+            if (piecePool == null || piecePool.Pool == null) return null;
+            foreach (GameObject pooledObject in piecePool.Pool)
+            {
+                if (pooledObject == null || pooledObject.activeSelf) continue;
+                pooledObject.SetActive(true);
+                Piece piece = (Piece)(UdonSharpBehaviour)pooledObject.GetComponent(typeof(UdonBehaviour));
+                if (piece == null) { pooledObject.SetActive(false); return null; }
+                piece._ApplyCachedStateLocal(x, y, isWhite, false);
+                return piece;
+            }
+            return null;
+        }
+
+        /// <summary>Spawns a pooled piece locally for replay analysis without network pool traffic.</summary>
+        public Piece _SpawnPieceLocal(int x, int y, bool isWhite, string pieceType)
+        {
+            return SpawnCachedPieceLocal(x, y, isWhite, pieceType);
+        }
+
+        /// <summary>Return the piece-placement field used by FEN and PGN snapshots.</summary>
+        public string GetPiecePlacement()
+        {
+            string result = "";
+            for (int y = 7; y >= 0; y--)
+            {
+                int empty = 0;
+                for (int x = 0; x < 8; x++)
+                {
+                    Piece piece = GetPiece(x, y);
+                    if (piece == null)
+                    {
+                        empty++;
+                        continue;
+                    }
+                    if (empty > 0) { result += empty.ToString(); empty = 0; }
+                    string symbol = "";
+                    if (piece.type == "pawn") symbol = "p";
+                    else if (piece.type == "knight") symbol = "n";
+                    else if (piece.type == "bishop") symbol = "b";
+                    else if (piece.type == "rook") symbol = "r";
+                    else if (piece.type == "queen") symbol = "q";
+                    else if (piece.type == "king") symbol = "k";
+                    result += piece.white ? symbol.ToUpper() : symbol;
+                }
+                if (empty > 0) result += empty.ToString();
+                if (y > 0) result += "/";
+            }
+            return result;
+        }
+
+        /// <summary>Build a complete FEN snapshot of the current standard-game state.</summary>
+        public string GetFENString(bool whiteToMove, int halfmoveClock, int fullmoveNumber)
+        {
+            string castling = "";
+            Piece wk = GetPiece(4, 0);
+            Piece bk = GetPiece(4, 7);
+            Piece wrA = GetPiece(0, 0);
+            Piece wrH = GetPiece(7, 0);
+            Piece brA = GetPiece(0, 7);
+            Piece brH = GetPiece(7, 7);
+            if (wk != null && wk.type == "king" && wk.white && !wk.hasMoved)
+            {
+                if (wrH != null && wrH.type == "rook" && wrH.white && !wrH.hasMoved) castling += "K";
+                if (wrA != null && wrA.type == "rook" && wrA.white && !wrA.hasMoved) castling += "Q";
+            }
+            if (bk != null && bk.type == "king" && !bk.white && !bk.hasMoved)
+            {
+                if (brH != null && brH.type == "rook" && !brH.white && !brH.hasMoved) castling += "k";
+                if (brA != null && brA.type == "rook" && !brA.white && !brA.hasMoved) castling += "q";
+            }
+            if (castling == "") castling = "-";
+
+            string enPassant = "-";
+            if (PawnThatDidADoublePushLastRound != null && PawnThatDidADoublePushLastRound.gameObject.activeInHierarchy)
+            {
+                enPassant = ((char)('a' + PawnThatDidADoublePushLastRound.x)).ToString();
+                enPassant += (PawnThatDidADoublePushLastRound.white ? "3" : "6");
+            }
+            return GetPiecePlacement() + " " + (whiteToMove ? "w" : "b") + " " + castling + " " + enPassant + " " + halfmoveClock + " " + fullmoveNumber;
         }
 
         /// <summary>
@@ -363,6 +550,132 @@ namespace Emychess
         {
             return GetGridPiece(x, y, grid);
         }
+
+        /// <summary>Shows local desktop-only colliders for a selected piece's legal destinations.</summary>
+        public void ShowDesktopMoveTargets(Piece piece, Vector2[] legalMoves)
+        {
+            VRCPlayerApi localPlayer = Networking.LocalPlayer;
+            if (localPlayer == null || localPlayer.IsUserInVR() || currentRules.anarchy) return;
+            if (legalMoveTargets == null || legalMoveTargets.Length < 64) return;
+
+            HideDesktopMoveTargets();
+            selectedDesktopPiece = piece;
+            foreach (Vector2 legalMove in legalMoves)
+            {
+                if (legalMove == currentRules.legalMovesEndMarker) break;
+                if (legalMove == currentRules.legalMovesIgnoreMarker) continue;
+                int index = GridToIndex((int)legalMove.x, (int)legalMove.y);
+                Interactions.LegalMoveTarget target = legalMoveTargets[index];
+                if (target != null) target.gameObject.SetActive(true);
+
+                Piece capturedPiece = GetPiece((int)legalMove.x, (int)legalMove.y);
+                if (capturedPiece != null && capturedPiece.white != piece.white)
+                    capturedPiece.SetDesktopCaptureTarget(true);
+            }
+        }
+
+        /// <summary>
+        /// Shows every square as a desktop destination in Free Placement.
+        /// Occupied squares use the piece itself as the click target so placing
+        /// onto that square performs the same capture as the original VR flow.
+        /// </summary>
+        public void ShowDesktopFreePlacementTargets(Piece piece)
+        {
+            VRCPlayerApi localPlayer = Networking.LocalPlayer;
+            if (localPlayer == null || localPlayer.IsUserInVR() ||
+                !currentRules.anarchy || piece == null) return;
+            if (legalMoveTargets == null || legalMoveTargets.Length < 64) return;
+
+            HideDesktopMoveTargets();
+            selectedDesktopPiece = piece;
+            for (int x = 0; x < 8; x++)
+            {
+                for (int y = 0; y < 8; y++)
+                {
+                    Interactions.LegalMoveTarget target = legalMoveTargets[GridToIndex(x, y)];
+                    if (target != null) target.gameObject.SetActive(true);
+
+                    Piece occupiedPiece = GetPiece(x, y);
+                    if (occupiedPiece != null && occupiedPiece != piece)
+                        occupiedPiece.SetDesktopCaptureTarget(true);
+                }
+            }
+        }
+
+        /// <summary>Selects a piece with the desktop interact key instead of grabbing it.</summary>
+        public void SelectDesktopPiece(Piece piece)
+        {
+            VRCPlayerApi localPlayer = Networking.LocalPlayer;
+            if (localPlayer == null || localPlayer.IsUserInVR() || piece == null || piece.DisableInteractive) return;
+            if (!currentRules.anarchy && !chessManager.IsReplayAnalysisActive() &&
+                piece.white != chessManager.currentSide) return;
+
+            HideDesktopMoveTargets();
+            selectedDesktopPiece = null;
+            piece.PiecePicked();
+        }
+
+        /// <summary>
+        /// Moves onto a highlighted occupied square when its piece receives a
+        /// desktop Interact event. In Standard this is a legal enemy capture;
+        /// in Free Placement it may be any other occupied square. Empty-square
+        /// captures such as en passant still use the square target.
+        /// </summary>
+        public bool TryDesktopCapture(Piece capturedPiece)
+        {
+            if (capturedPiece == null || selectedDesktopPiece == null ||
+                !capturedPiece.IsDesktopCaptureTarget()) return false;
+
+            TryDesktopMove(capturedPiece.x, capturedPiece.y);
+            return true;
+        }
+
+        /// <summary>Moves the selected desktop piece when a legal-square collider is clicked.</summary>
+        public void TryDesktopMove(int x, int y)
+        {
+            if (chessManager == null || (!chessManager.IsReplayAnalysisActive() &&
+                (!chessManager.inProgress || chessManager.IsGameFinished())))
+            {
+                CancelDesktopMoveSelection();
+                return;
+            }
+            if (selectedDesktopPiece == null || !isValidCoordinate(x, y)) return;
+            if (!currentRules.anarchy && !chessManager.IsReplayAnalysisActive() &&
+                selectedDesktopPiece.white != chessManager.currentSide)
+            {
+                CancelDesktopMoveSelection();
+                return;
+            }
+            int index = GridToIndex(x, y);
+            if (legalMoveTargets == null || index >= legalMoveTargets.Length ||
+                legalMoveTargets[index] == null || !legalMoveTargets[index].gameObject.activeSelf) return;
+
+            Piece pieceToMove = selectedDesktopPiece;
+            selectedDesktopPiece = null;
+            HideDesktopMoveTargets();
+            pieceToMove.PieceDropped(x, y);
+        }
+
+        private void HideDesktopMoveTargets()
+        {
+            if (legalMoveTargets != null)
+            {
+                foreach (Interactions.LegalMoveTarget target in legalMoveTargets)
+                    if (target != null && target.gameObject.activeSelf) target.gameObject.SetActive(false);
+            }
+
+            Piece[] activePieces = GetAllPieces();
+            foreach (Piece piece in activePieces)
+                if (piece != null && piece.IsDesktopCaptureTarget())
+                    piece.SetDesktopCaptureTarget(false);
+        }
+
+        /// <summary>Clears the local click-to-move selection after state or ownership changes.</summary>
+        public void CancelDesktopMoveSelection()
+        {
+            selectedDesktopPiece = null;
+            HideDesktopMoveTargets();
+        }
         /// <summary>
         /// Simulate a piece's move on a grid, including capture, en passant and castling
         /// </summary>
@@ -382,11 +695,11 @@ namespace Emychess
             if (piece.type == "king" && Mathf.Abs(tx - ox) == 2)
             {
                 int dir = Mathf.Min(tx, ox) == tx ? -1 : 1;
-                int rox = dir == 1 ? 7 : 0;
-                int roy = oy;
-                int rtx = tx + (dir * -1);
-                int rty = ty;
-                MoveGridPiece(rox, roy, rtx, rty, grid);
+                int rookX = dir == 1 ? 7 : 0;
+                // Move the rook here instead of calling this method again: Udon
+                // shares a method's variables between nested calls.
+                SetGridPiece(tx - dir, ty, GetGridPiece(rookX, oy, grid), grid);
+                SetGridPiece(rookX, oy, null, grid);
             }
             SetGridPiece(tx, ty, piece, grid);
             SetGridPiece(ox, oy, null, grid);
@@ -430,14 +743,47 @@ namespace Emychess
 
         private void _RefreshIndicators()
         {
-            board_renderer.material.SetFloatArray("_Indicators", IndicatorArray);
+            Material boardMaterial = board_renderer.material;
+            boardMaterial.SetFloatArray("_Indicators", IndicatorArray);
+            boardMaterial.SetFloat("_FreePlacementMode",
+                chessManager != null && chessManager.anarchy ? 1f : 0f);
+
+            // The move itself is already network-synchronised by ChessManager. Pass
+            // its endpoints to the board shader so it can draw a continuous route
+            // without another synced GameObject or LineRenderer.
+            bool positionIndicatorsActive = chessManager != null &&
+                                            (chessManager.inProgress || chessManager.replayPlyCount > 0);
+            bool showLastMove = positionIndicatorsActive && chessManager.hasLastMove &&
+                                chessManager.lastMoveFrom != chessManager.lastMoveTo;
+            boardMaterial.SetFloat("_HasLastMove", showLastMove ? 1f : 0f);
+            if (showLastMove)
+            {
+                boardMaterial.SetVector("_LastMoveFrom", new Vector4(chessManager.lastMoveFrom / 8, chessManager.lastMoveFrom % 8, 0f, 0f));
+                boardMaterial.SetVector("_LastMoveTo", new Vector4(chessManager.lastMoveTo / 8, chessManager.lastMoveTo % 8, 0f, 0f));
+
+                Piece lastMovedPiece = grid != null ? grid[chessManager.lastMoveTo] : null;
+                bool lastMoveWasWhite = lastMovedPiece != null ? lastMovedPiece.white : !chessManager.currentSide;
+                boardMaterial.SetFloat("_LastMoveIsWhite", lastMoveWasWhite ? 1f : 0f);
+            }
+
+            boardMaterial.SetFloat("_HasPrimaryCheckRoute", hasPrimaryCheckRoute ? 1f : 0f);
+            boardMaterial.SetFloat("_HasSecondaryCheckRoute", hasSecondaryCheckRoute ? 1f : 0f);
+            if (hasPrimaryCheckRoute)
+            {
+                boardMaterial.SetVector("_PrimaryCheckRouteFrom", new Vector4(primaryCheckRouteFrom.x, primaryCheckRouteFrom.y, 0f, 0f));
+                boardMaterial.SetVector("_CheckRouteTo", new Vector4(checkRouteTo.x, checkRouteTo.y, 0f, 0f));
+            }
+            if (hasSecondaryCheckRoute)
+            {
+                boardMaterial.SetVector("_SecondaryCheckRouteFrom", new Vector4(secondaryCheckRouteFrom.x, secondaryCheckRouteFrom.y, 0f, 0f));
+            }
         }
         /// <summary>
         /// Set an indicator on the board
         /// </summary>
         /// <param name="x"></param>
         /// <param name="y"></param>
-        /// <param name="indicatorValue">0 for no indicator, 1 for a move indicator, 2 for a check indicator, 3 for debug indicators</param>
+        /// <param name="indicatorValue">0 none, 1 legal move, 2 check, 3 last move, 4 Free Placement pickup origin</param>
         public void SetIndicator(int x, int y, float indicatorValue)
         {
             IndicatorArray[x * 8 + y] = indicatorValue;
@@ -445,7 +791,61 @@ namespace Emychess
         }
         public void _ClearIndicators()
         {
+            CancelDesktopMoveSelection();
             IndicatorArray = new float[64];
+            hasPrimaryCheckRoute = false;
+            hasSecondaryCheckRoute = false;
+            _RefreshIndicators();
+        }
+
+        /// <summary>
+        /// Restore indicators that describe the current position. Last move uses
+        /// indicator 3 and check uses indicator 2, with check taking precedence.
+        /// </summary>
+        public void _RefreshPositionIndicators()
+        {
+            IndicatorArray = new float[64];
+            hasPrimaryCheckRoute = false;
+            hasSecondaryCheckRoute = false;
+
+            bool positionIndicatorsActive = chessManager.inProgress || chessManager.replayPlyCount > 0;
+            if (positionIndicatorsActive && chessManager.hasLastMove &&
+                chessManager.lastMoveFrom != chessManager.lastMoveTo)
+            {
+                IndicatorArray[chessManager.lastMoveFrom] = 3;
+                IndicatorArray[chessManager.lastMoveTo] = 3;
+            }
+
+            if (positionIndicatorsActive && !currentRules.anarchy)
+            {
+                Piece currentKing = chessManager.currentSide ? whiteKing : blackKing;
+                if (currentKing != null && currentKing.gameObject.activeInHierarchy &&
+                    currentRules.isKingInCheck(currentKing.GetVec(), grid, this, PawnThatDidADoublePushLastRound, currentKing.white))
+                {
+                    IndicatorArray[GridToIndex(currentKing.x, currentKing.y)] = 2;
+                    checkRouteTo = currentKing.GetVec();
+
+                    Piece[] activePieces = GetAllPieces();
+                    foreach (Piece attackingPiece in activePieces)
+                    {
+                        if (currentRules.DoesPieceAttackSquare(attackingPiece, currentKing.x, currentKing.y, grid, this, currentKing.white))
+                        {
+                            if (!hasPrimaryCheckRoute)
+                            {
+                                primaryCheckRouteFrom = attackingPiece.GetVec();
+                                hasPrimaryCheckRoute = true;
+                            }
+                            else
+                            {
+                                secondaryCheckRouteFrom = attackingPiece.GetVec();
+                                hasSecondaryCheckRoute = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
             _RefreshIndicators();
         }
 
@@ -477,7 +877,7 @@ namespace Emychess
                     Piece currentSquarePiece = grid[GridToIndex(i, j)];
                     logString += (currentSquarePiece == null ? "null" : currentSquarePiece.type)+" ";
                 }
-                Debug.Log($"[ChessManager] {logString}");
+                Debug.Log(logString);
             }
         }
         /// <summary>
@@ -491,11 +891,25 @@ namespace Emychess
 
         public void Start()
         {
+            ConfigureDesktopMoveTargetColliders();
             _ClearIndicators();
             _RegenerateGrid();
             if (Networking.IsMaster)
             {
                 //ResetBoard();
+            }
+        }
+
+        private void ConfigureDesktopMoveTargetColliders()
+        {
+            if (legalMoveTargets == null) return;
+            foreach (Interactions.LegalMoveTarget target in legalMoveTargets)
+            {
+                if (target == null) continue;
+                BoxCollider collider = (BoxCollider)target.GetComponent(typeof(BoxCollider));
+                if (collider == null) continue;
+                collider.center = new Vector3(0f, 0.04f, 0f);
+                collider.size = new Vector3(0.96f, 0.08f, 0.96f);
             }
         }
 

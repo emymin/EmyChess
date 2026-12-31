@@ -1,4 +1,4 @@
-﻿
+
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
@@ -10,7 +10,7 @@ using JetBrains.Annotations;
 namespace Emychess.Interactions
 {
     /// <summary>
-    /// Behaviour that lets users spawn pieces while in anarchy mode
+    /// Behaviour that lets registered users spawn pieces in Free Placement mode.
     /// </summary>
     public class PiecePlacer : UdonSharpBehaviour
     {
@@ -33,7 +33,6 @@ namespace Emychess.Interactions
         {
             index = 0;
             currentType = types[index];
-            SetEnabled(true);
             _Refresh();
         }
 
@@ -41,6 +40,7 @@ namespace Emychess.Interactions
         {
             if (pickup == null) { pickup = (VRC_Pickup)GetComponent(typeof(VRC_Pickup)); }
             pickup.pickupable = enabled;
+            if (pieceMeshParent != null) pieceMeshParent.gameObject.SetActive(enabled);
         }
         [PublicAPI] public void _NextType()
         {
@@ -57,8 +57,15 @@ namespace Emychess.Interactions
         public void _Refresh()
         {
             if (currentType == "" || currentType == null) { _Setup();return; }
+            pieceMeshParent.localScale = Vector3.one;
+            pieceMeshParent.rotation = board.pieces_parent.rotation;
             foreach(Transform child in pieceMeshParent)
             {
+                // Imported FBX children carry their own transform. Normalize each
+                // mesh exactly like a live Piece instead of scaling the FBX root.
+                child.localPosition = Vector3.zero;
+                child.localRotation = Quaternion.identity;
+                child.localScale = Vector3.one * 0.8f;
                 child.gameObject.SetActive(child.name == currentType);
             }
             availableText.text = "Available " + currentType + "s";
@@ -67,15 +74,29 @@ namespace Emychess.Interactions
         public override void OnDrop()
         {
             Vector3 pos = board.pieces_parent.InverseTransformPoint(transform.position); //TODO board should have methods to get coordinates from position and vice versa, also for Piece placement
-            int x = (int)pos.x*-1-1;
-            int y = (int)pos.z*-1-1;
+            // Pieces use -(coordinate + .5) as their square centre. Convert back
+            // using the same centred coordinate system; integer casts truncate
+            // toward zero and shifted every negative board coordinate by one.
+            int x = Mathf.RoundToInt(-pos.x - .5f);
+            int y = Mathf.RoundToInt(-pos.z - .5f);
             if (board.currentRules.anarchy && (board.GetPiecesAvailableCount(currentType)>0) )
             {
+                if (!board.isValidCoordinate(x, y))
+                {
+                    transform.localPosition = Vector3.zero;
+                    transform.localRotation = Quaternion.identity;
+                    _Refresh();
+                    return;
+                }
+
                 Piece captured = board.GetPiece(x, y);
-                if (captured != null) captured._Capture();
                 Piece spawned = board._SpawnPiece(x, y, white, currentType);
                 if (spawned != null)
                 {
+                    // Free Placement replaces a piece; it is not a chess capture,
+                    // so do not add material score or graveyard entries.
+                    if (captured != null) captured._ReturnToPool();
+                    board._RegenerateGrid();
                     spawned.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, nameof(spawned.PieceMovedAudio));
                 }
             }

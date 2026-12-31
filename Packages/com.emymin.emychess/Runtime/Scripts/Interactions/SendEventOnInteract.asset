@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c333ccfdd0cbdbc4ca30cef2dd6e6b9b, type: 3}
   m_Name: SendEventOnInteract
   m_EditorClassIdentifier: 
-  serializedUdonProgramAsset: {fileID: 11400000, guid: 457f837265cf1f64d98a565a82709761,
+  serializedUdonProgramAsset: {fileID: 11400000, guid: 56a560ec75bac474ab7503eaae6e5caa,
     type: 2}
   udonAssembly: 
   assemblyError: 

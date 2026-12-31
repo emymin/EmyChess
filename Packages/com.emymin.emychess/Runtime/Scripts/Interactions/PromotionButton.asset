@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c333ccfdd0cbdbc4ca30cef2dd6e6b9b, type: 3}
   m_Name: PromotionButton
   m_EditorClassIdentifier: 
-  serializedUdonProgramAsset: {fileID: 11400000, guid: 80116a65e6d9d6f4ca191b190575a55e,
+  serializedUdonProgramAsset: {fileID: 11400000, guid: 56be4664213115246a1791c362b18323,
     type: 2}
   udonAssembly: 
   assemblyError: 

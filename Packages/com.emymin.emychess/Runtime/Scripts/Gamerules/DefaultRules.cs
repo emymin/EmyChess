@@ -77,7 +77,7 @@ namespace Emychess.GameRules
             int newindex = index;
             if (x < 0 || x > 7 || y < 0 || y > 7) { return newindex; }
             if (index < legalMoves.Length)
-            {
+            {     
                 legalMoves[index] = new Vector2(x, y);
                 if(index < legalMoves.Length - 1)
                 {
@@ -113,16 +113,17 @@ namespace Emychess.GameRules
                 int dir = white ? 1 : -1;
                 if (board.GetGridPiece(x,y+dir,grid)==null){
                     index = AppendMove(index, x, y + dir, legalMoves);
-                    if (!hasMoved)
+                    int pawnStartRank = white ? 1 : 6;
+                    if (!hasMoved && y == pawnStartRank)
                     {
-                        if (board.GetPiece(x, y + dir* 2) == null) {
-                            index = AppendMove(index, x, y + dir * 2, legalMoves);
+                        if (board.GetGridPiece(x, y + dir * 2, grid) == null) {
+                            index = AppendMove(index, x, y + dir * 2, legalMoves); 
                         }
                     }
                 }
                 Piece pieceCaptureLeft = board.GetGridPiece(x - 1, y + dir,grid);
                 Piece pieceCaptureRight = board.GetGridPiece(x + 1, y + dir,grid);
-
+                
                 if (pieceCaptureLeft != null && pieceCaptureLeft.white!=white)
                 {
                     index = AppendMove(index, x - 1, y + dir, legalMoves);
@@ -153,45 +154,41 @@ namespace Emychess.GameRules
             }
             else if (type == "king")
             {
-                for (int i = -1; i < 2; i++)
+                for(int i = -1; i < 2; i++)
                 {
-                    for (int j = -1; j < 2; j++)
+                    for(int j = -1; j < 2; j++)
                     {
-                        Piece squarepiece = board.GetGridPiece(x + i, y + j, grid);
-                        if (squarepiece == null || (squarepiece != null && squarepiece.white != white))
+                        Piece squarepiece = board.GetGridPiece(x + i, y + j,grid);
+                        if(squarepiece==null||(squarepiece!=null && squarepiece.white != white))
                         {
                             index = AppendMove(index, x + i, y + j, legalMoves);
                         }
                     }
                 }
-                if (!hasMoved)
+                int kingStartRank = white ? 0 : 7;
+                if (!hasMoved && x == 4 && y == kingStartRank)
                 {
-                    if (!isKingInCheck(movedPiece.GetVec(), grid, board, PawnThatDidADoublePushLastRound, white))
+                    foreach(int rookColumn in rookColumns)
                     {
-                        foreach (int rookColumn in rookColumns)
+                        Piece startRook = board.GetGridPiece(rookColumn, y,grid);
+                        if (startRook!=null && startRook.type == "rook" && !startRook.hasMoved && startRook.white == white)
                         {
-                            Piece startRook = board.GetGridPiece(rookColumn, y, grid);
-                            if (startRook != null && startRook.type == "rook" && !startRook.hasMoved && startRook.white == white)
+                            bool free = true;
+                            for(int i = Mathf.Min(x, rookColumn) + 1; i < Mathf.Max(x, rookColumn); i++)
                             {
-                                bool free = true;
-                                for (int i = Mathf.Min(x, rookColumn) + 1; i < Mathf.Max(x, rookColumn); i++)
+                                if (board.GetGridPiece(i, y,grid) != null) free = false;
+                            }
+                            if (free)
+                            {
+                                int dir = Mathf.Min(x, rookColumn) == x ? 1 : -1;
+                                if (IsCastlingPathSafe(x, y, dir, grid, board, white))
                                 {
-                                    if (board.GetGridPiece(i, y, grid) != null) free = false;
-                                }
-                                if (free)
-                                {
-                                    int dir = Mathf.Min(x, rookColumn) == x ? 1 : -1;
-                                    Vector2 throughSquare = new Vector2(x + dir, y);
-                                    Vector2 endSquare = new Vector2(x + dir * 2, y);
-                                    if (!IsSquareUnderAttack(throughSquare, white, grid, board, PawnThatDidADoublePushLastRound) &&
-                                        !IsSquareUnderAttack(endSquare, white, grid, board, PawnThatDidADoublePushLastRound))
-                                    {
-                                        index = AppendMove(index, x + dir * 2, y, legalMoves);
-                                    }
+                                    index = AppendMove(index, x + dir * 2, y, legalMoves);
                                 }
                             }
                         }
                     }
+                    
                 }
             }
             else if (type == "rook" || type == "bishop" || type == "queen")
@@ -275,69 +272,101 @@ namespace Emychess.GameRules
         /// <returns></returns>
         public bool isKingInCheck(Vector2 threatenedPos,Piece[] grid,Board board,Piece PawnThatDidADoublePush,bool white)
         {
-            bool isKingChecked = false;
             if (grid == null) { Debug.LogWarning("Empty grid, might be first turn");return false; }
-            foreach (Piece opponentPiece in board.GetAllPieces())
-            {
-                if (opponentPiece.white != white)
-                {
-                    if (isCaptureFeasible(opponentPiece.GetVec(), threatenedPos, opponentPiece.type))
-                    {
-                        if (board.GetGridPiece(opponentPiece.x, opponentPiece.y, grid) == opponentPiece) //not captured in the test move
-                        {
-                            Vector2[] opponentPseudoLegalMoves = GetAllPseudoLegalMovesGrid(opponentPiece, grid, PawnThatDidADoublePush, board);
-                            foreach (Vector2 opponentPseudoLegalMove in opponentPseudoLegalMoves)
-                            {
-                                if (opponentPseudoLegalMove == legalMovesEndMarker) { break; }
-                                else
-                                {
-                                    if (opponentPseudoLegalMove == threatenedPos)
-                                    {
-                                        isKingChecked = true;
-                                        //Debug.Log("Oh no, the king which is at x:" + threatenedPos.x + " y:" + threatenedPos.y + " is in check bc the " + opponentPiece.type + " at " + opponentPiece.x + " " + opponentPiece.y + " could capture it at " + opponentPseudoLegalMove.x + " " + opponentPseudoLegalMove.y);
-                                        break;
-
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if (isKingChecked) { break; }
-            }
-            return isKingChecked;
+            return IsSquareAttacked((int)threatenedPos.x, (int)threatenedPos.y, grid, board, white);
         }
 
         /// <summary>
-        /// Check if a square is under attack
+        /// Check attacks directly instead of generating opponent moves. Besides
+        /// avoiding recursive castling checks, this correctly handles pawn attacks
+        /// against an empty transit square.
         /// </summary>
-        /// <param name="square"></param>
-        /// <param name="white"></param>
-        /// <param name="grid"></param>
-        /// <param name="board"></param>
-        /// <param name="PawnThatDidADoublePush"></param>
-        /// <returns></returns>
-        private bool IsSquareUnderAttack(Vector2 square, bool white, Piece[] grid, Board board, Piece PawnThatDidADoublePush)
+        public bool IsSquareAttacked(int x, int y, Piece[] grid, Board board, bool white)
+        {
+            return GetPieceAttackingSquare(x, y, grid, board, white) != null;
+        }
+
+        /// <summary>
+        /// Return one opponent piece currently attacking the specified square.
+        /// Used by the board presentation to draw the check route.
+        /// </summary>
+        public Piece GetPieceAttackingSquare(int x, int y, Piece[] grid, Board board, bool white)
         {
             foreach (Piece opponentPiece in board.GetAllPieces())
             {
-                if (opponentPiece.white != white)
-                {
-                    if (isCaptureFeasible(opponentPiece.GetVec(), square, opponentPiece.type))
-                    {
-                        if (board.GetGridPiece(opponentPiece.x, opponentPiece.y, grid) == opponentPiece) // not captured in the test move
-                        {
-                            Vector2[] opponentPseudoLegalMoves = GetAllPseudoLegalMovesGrid(opponentPiece, grid, PawnThatDidADoublePush, board);
-                            foreach (Vector2 opponentPseudoLegalMove in opponentPseudoLegalMoves)
-                            {
-                                if (opponentPseudoLegalMove == legalMovesEndMarker) { break; }
-                                if (opponentPseudoLegalMove == square) { return true; }
-                            }
-                        }
-                    }
-                }
+                if (DoesPieceAttackSquare(opponentPiece, x, y, grid, board, white)) return opponentPiece;
             }
-            return false;
+            return null;
+        }
+
+        /// <summary>
+        /// Test one piece against a target square. Keeping this public lets the
+        /// board collect both attackers for a double-check presentation.
+        /// </summary>
+        public bool DoesPieceAttackSquare(Piece opponentPiece, int x, int y, Piece[] grid, Board board, bool white)
+        {
+            if (opponentPiece == null || opponentPiece.white == white) return false;
+
+            int dx = x - opponentPiece.x;
+            int dy = y - opponentPiece.y;
+            int absX = Mathf.Abs(dx);
+            int absY = Mathf.Abs(dy);
+
+            // A king still defends its own square in a test position. Do this
+            // before the grid-presence test for simulated king moves.
+            if (opponentPiece.type == "king" && absX <= 1 && absY <= 1) return true;
+
+            if (board.GetGridPiece(opponentPiece.x, opponentPiece.y, grid) != opponentPiece) return false;
+
+            if (opponentPiece.type == "pawn")
+            {
+                int pawnDirection = opponentPiece.white ? 1 : -1;
+                return absX == 1 && dy == pawnDirection;
+            }
+            if (opponentPiece.type == "knight")
+            {
+                return (absX == 1 && absY == 2) || (absX == 2 && absY == 1);
+            }
+            if (opponentPiece.type != "rook" && opponentPiece.type != "bishop" && opponentPiece.type != "queen") return false;
+
+            bool straight = dx == 0 || dy == 0;
+            bool diagonal = absX == absY;
+            bool validRay = opponentPiece.type == "queen" ? straight || diagonal :
+                            opponentPiece.type == "rook" ? straight : diagonal;
+            if (!validRay) return false;
+
+            int stepX = dx == 0 ? 0 : (dx > 0 ? 1 : -1);
+            int stepY = dy == 0 ? 0 : (dy > 0 ? 1 : -1);
+            int rayX = opponentPiece.x + stepX;
+            int rayY = opponentPiece.y + stepY;
+            while (rayX != x || rayY != y)
+            {
+                if (board.GetGridPiece(rayX, rayY, grid) != null) return false;
+                rayX += stepX;
+                rayY += stepY;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Castling may not start in check, pass through an attacked square, or
+        /// finish on an attacked square. Each step is checked on the board that
+        /// would exist after that step so discovered attacks are not hidden by
+        /// the king's original position.
+        /// </summary>
+        private bool IsCastlingPathSafe(int kingX, int kingY, int direction, Piece[] grid, Board board, bool white)
+        {
+            if (IsSquareAttacked(kingX, kingY, grid, board, white)) return false;
+
+            Piece[] transitGrid = new Piece[grid.Length];
+            Array.Copy(grid, transitGrid, grid.Length);
+            board.MoveGridPiece(kingX, kingY, kingX + direction, kingY, transitGrid);
+            if (IsSquareAttacked(kingX + direction, kingY, transitGrid, board, white)) return false;
+
+            Piece[] destinationGrid = new Piece[grid.Length];
+            Array.Copy(grid, destinationGrid, grid.Length);
+            board.MoveGridPiece(kingX, kingY, kingX + direction * 2, kingY, destinationGrid);
+            return !IsSquareAttacked(kingX + direction * 2, kingY, destinationGrid, board, white);
         }
 
         /// <summary>
@@ -358,14 +387,14 @@ namespace Emychess.GameRules
                 Piece[] testGrid=new Piece[currentGrid.Length];
                 for(int i=0;i<pseudoLegalMoves.Length;i++)
                 {
-
+                
                     Vector2 pseudoLegalMove = pseudoLegalMoves[i];
-
+                    
                     if (pseudoLegalMove == legalMovesEndMarker) { break; } else
                     {
-
+                        
                         Array.Copy(currentGrid, testGrid, currentGrid.Length);
-
+                        
                         board.MoveGridPieceVec(piecePos, pseudoLegalMove, testGrid);
                         Piece PawnThatDidADoublePush=null;
                         if (movedPiece.type == "pawn" && (Mathf.Abs(movedPiece.x - (int)pseudoLegalMove.x) > 1)){
@@ -373,20 +402,20 @@ namespace Emychess.GameRules
                         }
                         Vector2 threatenedPos = movedPiece.type != "king" ? kingPos : pseudoLegalMove;
                         if (isKingInCheck(threatenedPos, testGrid, board, PawnThatDidADoublePush, movedPiece.white)) { pseudoLegalMoves[i] = legalMovesIgnoreMarker; }
-
+                    
                     }
                 }
 
             }
             return pseudoLegalMoves;
-
+            
         }
 
         /// <summary>
         /// Gets the result of moving a piece to the specified position, as well as performing capture, en passant or castling
         /// </summary>
         /// <remarks>
-        /// Will recalculate legal moves, if you already have a list of legal moves
+        /// Will recalculate legal moves, if you already have a list of legal moves 
         /// (for example during <see cref="Piece.PieceDropped(int, int)"/>) use <see cref="MoveLegalCheck(Piece, int, int, Board, Vector2[])"/> to pass them
         /// </remarks>
         /// <param name="movedPiece"></param>
@@ -410,7 +439,7 @@ namespace Emychess.GameRules
                 Vector2[] legalMoves = GetAllLegalMoves(movedPiece, board);
                 return MoveLegalCheck(movedPiece, x, y, board, legalMoves);
             }
-
+            
         }
 
         /// <summary>
@@ -437,11 +466,15 @@ namespace Emychess.GameRules
             }
             if (legal)
             {
+                bool enPassant = movedPiece.type == "pawn" && movedPiece.x != x && targetPiece == null;
                 if (targetPiece != null) { targetPiece._Capture(); result = 2; } else { result = 1; }
 
-                if (movedPiece.type == "pawn" && movedPiece.x != x && board.GetPiece(x, y) == null)//EN PASSANT
+                if (enPassant)//EN PASSANT
                 {
-                    board.PawnThatDidADoublePushLastRound._Capture();
+                    if (board.PawnThatDidADoublePushLastRound != null)
+                    {
+                        board.PawnThatDidADoublePushLastRound._Capture();
+                    }
                     result = 2;
                 }
 
@@ -449,6 +482,7 @@ namespace Emychess.GameRules
                 {
                     int dir = Mathf.Min(x, movedPiece.x) == x ? -1 : 1;
                     Piece rookCastle = dir == 1 ? board.GetPiece(7, y) : board.GetPiece(0, y);
+                    rookCastle.hasMoved = true;
                     rookCastle._SetPosition(x + (dir * -1), y);
 
                 }
@@ -462,7 +496,7 @@ namespace Emychess.GameRules
                 }
                 movedPiece.hasMoved = true;
                 movedPiece._SetPosition(x, y);
-
+                
                 return result;
             }
             else
@@ -470,7 +504,7 @@ namespace Emychess.GameRules
                 movedPiece._SetPosition(movedPiece.x, movedPiece.y);
                 return 0;
             }
-
+            
         }
         /// <summary>
         /// Resets the board with all pieces in the correct starting positions

@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c333ccfdd0cbdbc4ca30cef2dd6e6b9b, type: 3}
   m_Name: Spin
   m_EditorClassIdentifier: 
-  serializedUdonProgramAsset: {fileID: 11400000, guid: bcb2e82b8b3d0174abe39a0205122177,
+  serializedUdonProgramAsset: {fileID: 11400000, guid: 636b57e2b4841924f89e893c9b94ec0f,
     type: 2}
   udonAssembly: 
   assemblyError: 
