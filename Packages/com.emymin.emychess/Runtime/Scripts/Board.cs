@@ -23,8 +23,6 @@ namespace Emychess
         public Transform pieces_parent;
         public Material whitePieceMaterial;
         public Material blackPieceMaterial;
-        [Tooltip("Material for UI pieces (promotion screen)")]
-        public Material ghostMaterial;
         public AudioClip pieceMovedClip;
         public AudioClip pieceCapturedClip;
         public Renderer board_renderer;

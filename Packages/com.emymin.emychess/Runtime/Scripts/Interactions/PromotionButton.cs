@@ -1,26 +1,20 @@
-﻿
-using UdonSharp;
+﻿using UdonSharp;
 using UnityEngine;
-using UnityEngine.UI;
-using VRC.SDKBase;
-using VRC.Udon;
 
 namespace Emychess.Interactions
 {
+    /// <summary>One of the real pieces a pawn can become. Clicking it promotes the pawn.</summary>
     public class PromotionButton : UdonSharpBehaviour
     {
         public PromotionPicker picker;
         public string promotionType;
-        public Text availableCountLabel;
 
-        /// <summary>
-        /// Refresh the counter showing how many pieces of the <see cref="promotionType"/> are left to be spawned
-        /// </summary>
-        public void _RefreshCounter()
+        /// <summary>Gives the piece the colour of the pawn. It is hidden if the board has none of them left.</summary>
+        public void _Show(bool white)
         {
-            int available = picker.board.GetPiecesAvailableCount(promotionType);
-            if (availableCountLabel != null) availableCountLabel.text = available.ToString();
-            DisableInteractive = promotionType == "pawn" || available <= 0;
+            Board board = picker.board;
+            GetComponent<Renderer>().material = white ? board.whitePieceMaterial : board.blackPieceMaterial;
+            gameObject.SetActive(board.GetPiecesAvailableCount(promotionType) > 0);
         }
 
         public override void Interact()

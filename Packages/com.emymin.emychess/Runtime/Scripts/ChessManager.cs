@@ -188,10 +188,7 @@ namespace Emychess
         private string pendingSan = "";
         [UdonSynced][HideInInspector] public int halfmoveClock;
         [UdonSynced][HideInInspector] public int fullmoveNumber = 1;
-        private bool importingPgn;
         private bool replayModeVisible;
-        private int lastAppliedFromIndex;
-        private int lastAppliedToIndex;
         private Transform cachedBoardScaleTarget;
         private Vector3 originalBoardLocalScale;
         private Vector3 originalBoardLocalPosition;
@@ -850,6 +847,8 @@ namespace Emychess
                     if (piece != null) piece._ApplyBoardScaleCompensation(scaleMultiplier);
                 }
             }
+            // The pieces a pawn can become keep their proportions as well.
+            picker.transform.localScale = new Vector3(1f, scaleMultiplier, 1f);
             if (cachedBoardRenderer != null)
             {
                 Vector3 offset = originalBoardWorldCenter - cachedBoardRenderer.bounds.center;
@@ -1250,6 +1249,16 @@ namespace Emychess
             return "";
         }
 
+        private string PieceType(string letter)
+        {
+            if (letter == "N") return "knight";
+            if (letter == "B") return "bishop";
+            if (letter == "R") return "rook";
+            if (letter == "Q") return "queen";
+            if (letter == "K") return "king";
+            return "";
+        }
+
         public string BuildSan(Piece piece, int toX, int toY, bool capture)
         {
             Piece castlingRook = board.currentRules.GetCastlingRookForMove(piece, toX, toY, board.grid, board);
@@ -1268,17 +1277,10 @@ namespace Emychess
                 foreach (Piece other in pieces)
                 {
                     if (other == piece || other.white != piece.white || other.type != piece.type) continue;
-                    Vector2[] moves = board.currentRules.GetAllLegalMoves(other, board);
-                    foreach (Vector2 move in moves)
-                    {
-                        if (move == board.currentRules.legalMovesEndMarker) break;
-                        if (move != board.currentRules.legalMovesIgnoreMarker && (int)move.x == toX && (int)move.y == toY)
-                        {
-                            ambiguous = true;
-                            if (other.x == piece.x) sameFile = true;
-                            if (other.y == piece.y) sameRank = true;
-                        }
-                    }
+                    if (GetMovesTo(other, toX, toY) == null) continue;
+                    ambiguous = true;
+                    if (other.x == piece.x) sameFile = true;
+                    if (other.y == piece.y) sameRank = true;
                 }
                 if (ambiguous)
                 {
@@ -1290,6 +1292,21 @@ namespace Emychess
             if (capture) san += "x";
             san += ((char)('a' + toX)).ToString() + (toY + 1).ToString();
             return san;
+        }
+
+        /// <summary>The legal moves of this piece if one of them goes to that square, otherwise null.</summary>
+        private Vector2[] GetMovesTo(Piece piece, int x, int y)
+        {
+            // Finding legal moves is slow, so leave out the pieces that cannot get there at all.
+            if (piece.type != "pawn" && piece.type != "king" &&
+                !board.currentRules.DoesPieceAttackSquare(piece, x, y, board.grid, board, !piece.white)) return null;
+            Vector2[] moves = board.currentRules.GetAllLegalMoves(piece, board);
+            foreach (Vector2 move in moves)
+            {
+                if (move == board.currentRules.legalMovesEndMarker) return null;
+                if ((int)move.x == x && (int)move.y == y) return moves;
+            }
+            return null;
         }
 
         public void PrepareMoveRecord(string san, bool pawnMove, bool capture)
@@ -1313,7 +1330,7 @@ namespace Emychess
 
         private void CommitPendingMove(bool check, bool checkmate)
         {
-            if (pendingSan == "" || importingPgn) return;
+            if (pendingSan == "") return;
             if (checkmate) pendingSan += "#";
             else if (check) pendingSan += "+";
 
@@ -1497,77 +1514,95 @@ namespace Emychess
 
         private bool IsPgnResult(string token)
         {
-            return token == "1-0" || token == "0-1" || token == "1/2-1/2" || token == "*";
+            return token == "1-0" || token == "0-1" || token == "*" || token.StartsWith("1/2");
         }
 
-        private string ExtractPgnTag(string pgn, string tagName)
+        private int FindLineEnd(string text, int start)
         {
-            string marker = "[" + tagName;
-            int start = pgn.IndexOf(marker);
-            if (start < 0) return "";
-            int quote = pgn.IndexOf('"', start + marker.Length);
-            if (quote < 0) return "";
-            string result = "";
-            bool escaped = false;
-            for (int i = quote + 1; i < pgn.Length; i++)
+            int end = text.IndexOf('\n', start);
+            return end < 0 ? text.Length - 1 : end;
+        }
+
+        /// <summary>Where the tag that opens at this index ends. Its value may contain brackets and quotes itself.</summary>
+        private int FindTagEnd(string pgn, int open)
+        {
+            int lineEnd = FindLineEnd(pgn, open);
+            int close = pgn.IndexOf(']', open);
+            while (close >= 0 && close <= lineEnd)
+            {
+                if (pgn.Substring(open, close - open).Trim().EndsWith("\"")) return close;
+                close = pgn.IndexOf(']', close + 1);
+            }
+            return lineEnd;
+        }
+
+        /// <summary>The tags in front of the moves of the first game.</summary>
+        private string GetPgnHeader(string pgn)
+        {
+            int length = 0;
+            for (int i = 0; i < pgn.Length; i++)
             {
                 char c = pgn[i];
-                if (escaped) { result += c; escaped = false; continue; }
-                if (c == '\\') { escaped = true; continue; }
-                if (c == '"') return result;
-                result += c;
+                if (c == ';' || c == '%') i = FindLineEnd(pgn, i);
+                else if (c == '[')
+                {
+                    i = FindTagEnd(pgn, i);
+                    length = i + 1;
+                }
+                else if (c != ' ' && c != '\n') break;
+            }
+            return pgn.Substring(0, length);
+        }
+
+        private string ExtractPgnTag(string header, string tagName)
+        {
+            int open = header.IndexOf('[');
+            while (open >= 0)
+            {
+                int close = FindTagEnd(header, open);
+                string tag = header.Substring(open + 1, Mathf.Max(0, close - open - 1)).Trim();
+                int quote = tag.IndexOf('"');
+                if (quote >= 0 && quote < tag.Length - 1 && tag.EndsWith("\"") && tag.Substring(0, quote).Trim() == tagName)
+                    return tag.Substring(quote + 1, tag.Length - quote - 2).Replace("\\\"", "\"").Replace("\\\\", "\\");
+                open = header.IndexOf('[', close + 1);
             }
             return "";
         }
 
-        private string CleanPgnMovetext(string pgn)
+        /// <summary>The moves of the first game, separated by spaces, without comments and variations.</summary>
+        private string GetPgnMoves(string text)
         {
-            string cleaned = "";
-            bool inTag = false;
-            bool inBrace = false;
-            bool inLineComment = false;
+            string moves = "";
             int variationDepth = 0;
-            for (int i = 0; i < pgn.Length; i++)
+            int start = 0;
+            for (int i = 0; i < text.Length; i++)
             {
-                char c = pgn[i];
-                if (inLineComment)
-                {
-                    if (c == '\n' || c == '\r') { inLineComment = false; cleaned += " "; }
-                    continue;
-                }
-                if (inTag)
-                {
-                    if (c == ']') { inTag = false; cleaned += " "; }
-                    continue;
-                }
-                if (inBrace)
-                {
-                    if (c == '}') { inBrace = false; cleaned += " "; }
-                    continue;
-                }
-                if (c == '[') { inTag = true; continue; }
-                if (c == '{') { inBrace = true; continue; }
-                if (c == ';') { inLineComment = true; continue; }
-                if (c == '(') { variationDepth++; continue; }
-                if (c == ')') { if (variationDepth > 0) variationDepth--; continue; }
-                if (variationDepth > 0) continue;
-
-                // Clipboard text from browsers/chat apps can contain NBSP or a BOM.
-                bool whitespace = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u00A0' || c == '\uFEFF';
-                if (whitespace)
-                {
-                    if (cleaned.Length > 0 && cleaned[cleaned.Length - 1] != ' ') cleaned += " ";
-                }
-                else cleaned += c;
+                char c = text[i];
+                if (c != '{' && c != ';' && c != '%' && c != '(' && c != ')' && c != '[') continue;
+                if (variationDepth == 0) moves += text.Substring(start, i - start) + " ";
+                start = text.Length;
+                if (c == '[') break; // the tags of another game
+                if (c == '(') variationDepth++;
+                else if (c == ')') variationDepth = Mathf.Max(0, variationDepth - 1);
+                else if (c == '{') i = text.IndexOf('}', i);
+                else i = FindLineEnd(text, i);
+                if (i < 0) break; // a comment that never ends
+                start = i + 1;
             }
-            return cleaned.Trim();
+            if (variationDepth == 0) moves += text.Substring(start);
+            return moves.Replace("\n", " ").Replace("\u2026", ".").Replace("*", " * ");
         }
 
-        private string CanonicalSan(string token)
+        /// <summary>A word of the movetext without its move number, annotations and en passant mark. Empty if no move is left.</summary>
+        private string GetMoveFromWord(string word)
         {
-            if (token.StartsWith("0-0-0")) return "O-O-O" + token.Substring(5);
-            if (token.StartsWith("0-0")) return "O-O" + token.Substring(3);
-            return token;
+            int annotation = word.IndexOf('$');
+            if (annotation >= 0) word = word.Substring(0, annotation);
+            if (word.EndsWith("e.p.")) word = word.Substring(0, word.Length - 4);
+            else if (word.EndsWith("ep")) word = word.Substring(0, word.Length - 2);
+            word = StripSanSuffix(word.Substring(word.LastIndexOf('.') + 1));
+            int number;
+            return int.TryParse(word, out number) ? "" : word;
         }
 
         private bool IsSideToMoveInCheck()
@@ -1578,100 +1613,83 @@ namespace Emychess
                        board.PawnThatDidADoublePushLastRound, currentSide);
         }
 
-        private bool ApplySan(string originalSan, bool white)
+        /// <summary>
+        /// Plays one move of a PGN and records it like a move made on the board. Besides the standard
+        /// notation this reads 0-0, e8Q and moves that name both squares, such as Ng1-f3, e2e4 and e7e8q.
+        /// </summary>
+        private bool PlayPgnMove(string san)
         {
-            board._RegenerateGrid();
-            string san = StripSanSuffix(originalSan);
-            if (san == "O-O" || san == "0-0" || san == "O-O-O" || san == "0-0-0")
+            Piece piece = null;
+            Vector2[] moves = null;
+            string promotion = "";
+            int toX;
+            int toY;
+            string castling = san.ToUpper().Replace("0", "O");
+            if (castling == "O-O" || castling == "O-O-O")
             {
-                Piece king = white ? board.whiteKing : board.blackKing;
-                Piece castlingRook = board.currentRules.GetCastlingRook(king, san.Length == 3 ? 1 : -1, board.grid, board);
-                if (castlingRook == null) return false;
-                int fromX = king.x;
-                int targetX = board.currentRules.GetCastlingTargetFile(king, castlingRook, board);
-                if (board.currentRules.Move(king, targetX, king.y, board) == 0) return false;
-                lastAppliedFromIndex = board.GridToIndex(fromX, king.y);
-                lastAppliedToIndex = board.GridToIndex(king.x == fromX ? targetX : king.x, king.y);
-                board._RegenerateGrid();
-                return true;
+                piece = currentSide ? board.whiteKing : board.blackKing;
+                Piece rook = board.currentRules.GetCastlingRook(piece, castling == "O-O" ? 1 : -1, board.grid, board);
+                if (rook == null) return false;
+                toX = board.currentRules.GetCastlingTargetFile(piece, rook, board);
+                toY = piece.y;
+                moves = GetMovesTo(piece, toX, toY);
             }
-
-            string promotionType = "";
-            int equals = san.IndexOf('=');
-            if (equals >= 0 && equals + 1 < san.Length)
+            else
             {
-                char promotion = san[equals + 1];
-                promotionType = promotion == 'Q' ? "queen" : promotion == 'R' ? "rook" : promotion == 'B' ? "bishop" : promotion == 'N' ? "knight" : "";
-                if (promotionType == "") return false;
-                san = san.Substring(0, equals);
-            }
-            else if (san.Length >= 3)
-            {
-                char last = san[san.Length - 1];
-                char rank = san[san.Length - 2];
-                if ((rank == '1' || rank == '8') && (last == 'Q' || last == 'R' || last == 'B' || last == 'N'))
+                if (san.Length > 2 && san[san.Length - 1] > '8')
                 {
-                    promotionType = last == 'Q' ? "queen" : last == 'R' ? "rook" : last == 'B' ? "bishop" : "knight";
-                    san = san.Substring(0, san.Length - 1);
+                    promotion = PieceType(san.Substring(san.Length - 1).ToUpper());
+                    if (promotion == "" || promotion == "king") return false;
+                    san = san.Substring(0, san.Length - 1).Replace("=", "");
+                }
+                if (san.Length < 2) return false;
+                toX = san[san.Length - 2] - 'a';
+                toY = san[san.Length - 1] - '1';
+                if (!board.isValidCoordinate(toX, toY)) return false;
+
+                string type = PieceType(san.Substring(0, 1));
+                int fromX = -1;
+                int fromY = -1;
+                for (int i = type == "" ? 0 : 1; i < san.Length - 2; i++)
+                {
+                    char c = san[i];
+                    if (c >= 'a' && c <= 'h') fromX = c - 'a';
+                    else if (c >= '1' && c <= '8') fromY = c - '1';
+                }
+                // Without a letter it is a pawn, unless the square it comes from says which piece it is.
+                if (type == "" && (fromX < 0 || fromY < 0)) type = "pawn";
+                if (type == "pawn" && fromX < 0) fromX = toX;
+
+                foreach (Piece other in board.grid)
+                {
+                    if (other == null || other.white != currentSide || (type != "" && other.type != type)) continue;
+                    if ((fromX >= 0 && other.x != fromX) || (fromY >= 0 && other.y != fromY)) continue;
+                    Vector2[] otherMoves = GetMovesTo(other, toX, toY);
+                    if (otherMoves == null) continue;
+                    if (piece != null) return false; // two pieces can make this move
+                    piece = other;
+                    moves = otherMoves;
                 }
             }
-            if (san.Length < 2) return false;
-            int toX = san[san.Length - 2] - 'a';
-            int toY = san[san.Length - 1] - '1';
-            if (!board.isValidCoordinate(toX, toY)) return false;
+            if (piece == null || moves == null) return false;
+            bool pawnMove = piece.type == "pawn";
+            if ((pawnMove && (toY == 0 || toY == 7)) != (promotion != "")) return false;
 
-            string type = "pawn";
-            int cursor = 0;
-            char first = san[0];
-            if (first == 'N') { type = "knight"; cursor = 1; }
-            else if (first == 'B') { type = "bishop"; cursor = 1; }
-            else if (first == 'R') { type = "rook"; cursor = 1; }
-            else if (first == 'Q') { type = "queen"; cursor = 1; }
-            else if (first == 'K') { type = "king"; cursor = 1; }
-            if (type == "pawn" && (toY == 0 || toY == 7) && promotionType == "") return false;
-
-            int wantedFile = -1;
-            int wantedRank = -1;
-            for (int i = cursor; i < san.Length - 2; i++)
+            bool capture = board.currentRules.IsCapture(piece, toX, toY, board);
+            string standardSan = BuildSan(piece, toX, toY, capture);
+            int oldX = piece.x;
+            int oldY = piece.y;
+            if (board.currentRules.MoveLegalCheck(piece, toX, toY, board, moves) == 0) return false;
+            PrepareMoveRecord(standardSan, pawnMove, capture);
+            // A Chess 960 king can castle without leaving its square.
+            int newX = piece.x == oldX && piece.y == oldY ? toX : piece.x;
+            replayMoveHistory += board.GridToIndex(oldX, oldY) + "," + board.GridToIndex(newX, toY) + ";";
+            if (promotion != "")
             {
-                char c = san[i];
-                if (c >= 'a' && c <= 'h') wantedFile = c - 'a';
-                else if (c >= '1' && c <= '8') wantedRank = c - '1';
+                piece._ReturnToPool();
+                if (board._SpawnPiece(toX, toY, currentSide, promotion) == null) return false;
+                SetPendingPromotion(promotion);
             }
-
-            Piece candidate = null;
-            int matches = 0;
-            Piece[] pieces = board.GetAllPieces();
-            foreach (Piece piece in pieces)
-            {
-                if (piece.white != white || piece.type != type) continue;
-                if (wantedFile >= 0 && piece.x != wantedFile) continue;
-                if (wantedRank >= 0 && piece.y != wantedRank) continue;
-                Vector2[] legalMoves = board.currentRules.GetAllLegalMoves(piece, board);
-                foreach (Vector2 move in legalMoves)
-                {
-                    if (move == board.currentRules.legalMovesEndMarker) break;
-                    if (move != board.currentRules.legalMovesIgnoreMarker && (int)move.x == toX && (int)move.y == toY)
-                    {
-                        candidate = piece;
-                        matches++;
-                        break;
-                    }
-                }
-            }
-            if (matches != 1 || candidate == null) return false;
-            lastAppliedFromIndex = board.GridToIndex(candidate.x, candidate.y);
-            lastAppliedToIndex = board.GridToIndex(toX, toY);
-            if (board.currentRules.Move(candidate, toX, toY, board) == 0) return false;
-            if (promotionType != "")
-            {
-                if (candidate.type != "pawn" || (candidate.y != 0 && candidate.y != 7)) return false;
-                int px = candidate.x;
-                int py = candidate.y;
-                candidate._ReturnToPool();
-                if (board._SpawnPiece(px, py, white, promotionType) == null) return false;
-            }
-            board._RegenerateGrid();
             return true;
         }
 
@@ -1702,7 +1720,6 @@ namespace Emychess
 
         private bool FailPgnImport(string message)
         {
-            importingPgn = false;
             ResetGameRecord();
             board._ResetBoard();
             currentSide = true;
@@ -1759,19 +1776,22 @@ namespace Emychess
                 return false;
             }
             if (pgn == null || pgn.Trim() == "") return RejectPgn("Invalid PGN: empty input.");
+            // Text copied from a file or a web page brings its own line breaks and blanks.
+            pgn = pgn.Replace("\r\n", "\n").Replace("\r", "\n").Replace("\t", " ").Replace("\u00A0", " ").Replace("\uFEFF", " ");
+            string header = GetPgnHeader(pgn);
             string importedRank = StandardStartRank;
-            string setup = ExtractPgnTag(pgn, "FEN").Split(' ')[0];
-            if (setup != "")
+            string[] setup = ExtractPgnTag(header, "FEN").Split(' ');
+            if (setup[0] != "")
             {
-                importedRank = GetFirstRank(setup);
-                if (!board.currentRules.IsChess960Rank(importedRank) || setup != board.currentRules.GetStartPlacement(importedRank))
+                importedRank = GetFirstRank(setup[0]);
+                if (!board.currentRules.IsChess960Rank(importedRank) || setup[0] != board.currentRules.GetStartPlacement(importedRank) ||
+                    (setup.Length > 1 && setup[1] == "b"))
                     return RejectPgn("Invalid PGN: the game must begin from a standard or Chess 960 starting position.");
             }
             if (inProgress) EndGameInternal(false);
             Networking.SetOwner(Networking.LocalPlayer, gameObject);
             startRank = importedRank;
             chess960 = importedRank != StandardStartRank;
-            importingPgn = true;
             anarchy = false;
             board.currentRules.SetAnarchy(false);
             // Clear the last result and history first: while they are set, moves
@@ -1782,54 +1802,32 @@ namespace Emychess
             board._ResetBoard();
             currentSide = true;
             inProgress = true;
-            pgnWhiteName = ExtractPgnTag(pgn, "White");
-            pgnBlackName = ExtractPgnTag(pgn, "Black");
-            pgnDate = ExtractPgnTag(pgn, "Date");
-            pgnTimeControl = ExtractPgnTag(pgn, "TimeControl");
+            pgnWhiteName = ExtractPgnTag(header, "White");
+            pgnBlackName = ExtractPgnTag(header, "Black");
+            pgnDate = ExtractPgnTag(header, "Date");
+            if (pgnDate == "") pgnDate = ExtractPgnTag(header, "UTCDate"); // the Lichess database has only this one
+            pgnTimeControl = ExtractPgnTag(header, "TimeControl");
 
             board._RegenerateGrid();
             string position = board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
             replayFenHistory = position;
-            replayClockHistory = GetClockSnapshot();
-            string cleaned = CleanPgnMovetext(pgn);
-
-            string[] tokens = cleaned.Split(' ');
-            bool side = true;
+            string clock = GetClockSnapshot();
+            replayClockHistory = clock;
             int ply = 0;
-            foreach (string rawToken in tokens)
+            foreach (string word in GetPgnMoves(pgn.Substring(header.Length)).Split(' '))
             {
-                string token = rawToken.Trim();
-                if (token == "" || token.StartsWith("$")) continue;
-                int dot = token.LastIndexOf('.');
-                if (dot >= 0) token = token.Substring(dot + 1);
-                if (token == "") continue;
-                if (token == "e.p." || token == "ep") continue;
                 // The imported position is a playable starting point, so its
                 // historical result no longer applies.
-                if (IsPgnResult(token)) break;
-                token = CanonicalSan(token);
-                int piecesBefore = board.GetPieceCount();
-                if (!ApplySan(token, side))
-                {
-                    return FailPgnImport("Invalid PGN at ply " + (ply + 1) + ": " + token);
-                }
-                if (side)
-                {
-                    if (pgnMoveText != "") pgnMoveText += " ";
-                    pgnMoveText += (ply / 2 + 1).ToString() + ". " + token;
-                }
-                else pgnMoveText += " " + token;
-                bool pawnMove = token[0] >= 'a' && token[0] <= 'h';
-                bool capture = board.GetPieceCount() < piecesBefore;
-                halfmoveClock = pawnMove || capture ? 0 : halfmoveClock + 1;
-                if (!side) fullmoveNumber++;
-                side = !side;
-                currentSide = side;
+                if (IsPgnResult(word)) break;
+                string move = GetMoveFromWord(word);
+                if (move == "") continue;
+                if (!PlayPgnMove(move)) return FailPgnImport("Invalid PGN at ply " + (ply + 1) + ": " + word);
+                currentSide = !currentSide;
+                CommitPendingMove(IsSideToMoveInCheck(), false);
                 string nextPosition = board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
                 replayFenHistory += "|" + DescribeChange(position, nextPosition);
-                replayClockHistory += "|" + GetClockSnapshot();
+                replayClockHistory += "|" + clock;
                 position = nextPosition;
-                replayMoveHistory += lastAppliedFromIndex + "," + lastAppliedToIndex + ";";
                 ply++;
             }
             if (ply == 0)
@@ -1846,8 +1844,8 @@ namespace Emychess
             RestoreReplayIndicator(replayPly);
             // Nobody can continue from checkmate, stalemate or a dead position.
             int endState = board._CheckIfGameOver(currentSide, IsSideToMoveInCheck());
+            if (endState == 1) pgnMoveText = pgnMoveText.Substring(0, pgnMoveText.Length - 1) + "#";
             if (endState != 0) gameOverMessage._SetGameOverMessage(endState, !currentSide);
-            importingPgn = false;
             UpdateBoardSnapshot();
             board._RefreshPositionIndicators();
             _RefreshUI();
@@ -2038,7 +2036,6 @@ namespace Emychess
             int previousPly = replayPly;
 
             bool wasInProgress = inProgress;
-            importingPgn = true;
             // Jangan matikan game saat replay di tengah pertandingan
             if (!wasInProgress) inProgress = false;
             pendingSan = "";
@@ -2047,7 +2044,6 @@ namespace Emychess
             // those per-piece packets are what made other clients catch up ply by ply.
             if (!board._ApplyCachedFENLocal(snapshots[targetPly]))
             {
-                importingPgn = false;
                 SetLogText("Replay failed to restore ply " + targetPly + ".");
                 return false;
             }
@@ -2056,7 +2052,6 @@ namespace Emychess
             currentSide = targetPly % 2 == 0;
             fullmoveNumber = targetPly / 2 + 1;
             RestoreReplayIndicator(targetPly);
-            importingPgn = false;
             UpdateBoardSnapshot();
             _RefreshUI();
             PlayReplayStepSfx(previousPly, targetPly, snapshots);
@@ -2359,14 +2354,11 @@ namespace Emychess
             string currentFen = board.GetPiecePlacement();
             string targetFen = snapshots[targetPly];
             Networking.SetOwner(Networking.LocalPlayer, gameObject);
-            importingPgn = true;
             if (!ApplyReplayPlacement(targetFen))
             {
-                importingPgn = false;
                 SetLogText("Undo failed to restore the previous position.");
                 return;
             }
-            importingPgn = false;
 
             RestoreCapturedStateForUndo(currentFen, targetFen);
             replayFenHistory = JoinHistory(replayFenHistory.Split('|'), targetPly + 1, "|");

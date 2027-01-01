@@ -273,7 +273,7 @@ namespace Emychess.GameRules
         /// </summary>
         public Piece GetPieceAttackingSquare(int x, int y, Piece[] grid, Board board, bool white)
         {
-            foreach (Piece opponentPiece in board.GetAllPieces())
+            foreach (Piece opponentPiece in grid)
             {
                 if (DoesPieceAttackSquare(opponentPiece, x, y, grid, board, white)) return opponentPiece;
             }
@@ -455,6 +455,13 @@ namespace Emychess.GameRules
             }
             return pseudoLegalMoves;
             
+        }
+
+        /// <summary>Whether this legal move takes a piece. Castling onto the own rook does not.</summary>
+        public bool IsCapture(Piece movedPiece, int x, int y, Board board)
+        {
+            if (GetCastlingRookForMove(movedPiece, x, y, board.grid, board) != null) return false;
+            return board.GetPiece(x, y) != null || (movedPiece.type == "pawn" && movedPiece.x != x);
         }
 
         /// <summary>

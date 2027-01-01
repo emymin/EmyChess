@@ -15,51 +15,27 @@ namespace Emychess.Interactions
         public GameObject piecesButtonsParent;
         [HideInInspector]
         public Piece targetPiece;
-        private PromotionButton[] promotionButtons;
+        [Tooltip("The pieces a pawn can become, side by side, one square apart.")]
+        public PromotionButton[] buttons;
         private bool promotionSide;
 
-        private void CachePromotionButtons()
-        {
-            if (piecesButtonsParent == null) return;
-            promotionButtons = new PromotionButton[piecesButtonsParent.transform.childCount];
-            for(int i = 0; i < piecesButtonsParent.transform.childCount; i++)
-            {
-                GameObject child = piecesButtonsParent.transform.GetChild(i).gameObject;
-                // Promotion piece prefabs also contain a Piece UdonBehaviour. A
-                // non-generic GetComponent could return that behaviour first and
-                // then try to read promotionType from the wrong Udon program.
-                promotionButtons[i] = child.GetComponent<PromotionButton>();
-                if (promotionButtons[i] != null && promotionButtons[i].promotionType == "pawn")
-                    child.SetActive(false);
-            }
-        }
-
-        public void Start()
-        {
-            CachePromotionButtons();
-        }
         /// <summary>
         /// Function that shows the promotion interface above the specified piece
         /// </summary>
         /// <param name="piece"></param>
         public void Setup(Piece piece)
         {
-            if (piece == null || !piece.gameObject.activeInHierarchy || piecesButtonsParent == null) return;
-            if (promotionButtons == null || promotionButtons.Length == 0) CachePromotionButtons();
+            if (piece == null || !piece.gameObject.activeInHierarchy) return;
             targetPiece = piece;
             promotionSide = piece.white;
             board._AllPiecesUngrabbable();
-            // Keep the chooser inside the board footprint instead of directly
-            // under the player-facing control bar on the promotion rank.
-            float inwardOffset = targetPiece.white ? .85f : -.85f;
-            transform.localPosition = new Vector3(-(targetPiece.x + .5f), .12f,
-                -(targetPiece.y + .5f) + inwardOffset);
+            // Next to the pawn, but never beyond the left or right edge of the board.
+            float overhang = (buttons.Length - 1) * .5f;
+            float column = Mathf.Clamp(piece.x, overhang, 7f - overhang);
+            transform.localPosition = new Vector3(-(column + .5f), 0f, -(piece.y + .5f));
             transform.localRotation = targetPiece.white ? Quaternion.identity : Quaternion.identity * Quaternion.Euler(0, 180f, 0);
             piecesButtonsParent.SetActive(true);
-            foreach(PromotionButton button in promotionButtons)
-            {
-                if (button != null) button._RefreshCounter();
-            }
+            foreach (PromotionButton button in buttons) button._Show(piece.white);
         }
         public void _PromotionDone()
         {
@@ -73,8 +49,6 @@ namespace Emychess.Interactions
         }
         public void PromoteTo(string type)
         {
-            // A pawn is not a valid promotion result.
-            if (type == "pawn") return;
             // Ask the board: an Undo or a rebuilt position may have replaced the
             // pawn this chooser was opened for.
             targetPiece = board.GetPawnAwaitingPromotion();

@@ -22,7 +22,8 @@ Featuring:
 - In VR, grab a piece and drop it on a square. On desktop, click the piece, then click one of the marked squares
 - Sit down with `Play White` or `Play Black`, then pick a mode on the strip across the board. It disappears when the game starts
 - `-` and `+` set the time for both players, `<` and `>` set the increment. Press `Split` once to change only White's time, again for only Black's, and a third time to give both the same time
-- `Menu`, then `Replay / PGN` loads a PGN. This works only while no game is being played; export always works
+- When a pawn reaches the last rank, the four pieces it can become appear above it. Click one of them
+- `Menu`, then `Replay / PGN` loads a PGN. This works only while no game is being played; export always works. Games from Lichess, Chess.com, ChessBase, FICS and other programs can be pasted as they are, with comments and variations, which are skipped. Of several games only the first is loaded. Games that start from a custom position, other variants and null moves are refused
 - Hold `Resign`, `Offer draw` or `Reset` for two seconds until the button is full. `Reset` is the red arrow at the end of the table, behind the clock. It empties the whole table: both seats, the game, the mode and the clock. It is also how you leave. After a game, `Rematch` plays again with the same players and time
 - `2D View` opens a flat board next to the table, for you only. Grab it to move it, `-` and `+` change its size, `Flip` turns the board round. In VR, hold it against your other wrist and let go to wear it; grab it again to take it off
 - In Free Placement, spare pieces stand beside the board. Grab one in VR, or click it and then a square on desktop. To remove a piece in VR, drop it well away from the board

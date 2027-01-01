@@ -331,8 +331,6 @@ namespace Emychess
         /// </summary>
         public void PiecePicked()
         {
-            // Promotion preview models reuse piece prefabs but intentionally have
-            // no board reference. They must never halt Udon if a ray reaches one.
             if (board == null || board.chessManager == null || !board.chessManager.CanMovePieces()) return;
             board._RefreshPositionIndicators();
             if (board.currentRules.anarchy)
@@ -410,8 +408,7 @@ namespace Emychess
             int oldy = y;
             bool freePlacementSameSquare = board.currentRules.anarchy && oldx == newx && oldy == newy;
             int moveResult = 0;
-            bool castles = !board.currentRules.anarchy && board.currentRules.GetCastlingRookForMove(this, newx, newy, board.grid, board) != null;
-            bool wasCapture = !castles && (board.GetPiece(newx, newy) != null || (type == "pawn" && oldx != newx));
+            bool wasCapture = board.currentRules.IsCapture(this, newx, newy, board);
             string san = "";
             if (!board.currentRules.anarchy && !replayAnalysis) san = board.chessManager.BuildSan(this, newx, newy, wasCapture);
             if (board.currentRules.anarchy) { moveResult = board.currentRules.Move(this, newx, newy, board); }
