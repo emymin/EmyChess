@@ -33,24 +33,22 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Glossiness: 0.2
+    - _CheckRouteWidth: 0.0315
+    - _DarkGrain: 0.75
+    - _Glossiness: 0.5
+    - _HintCircleRadius: 0.445
+    - _HintDotRadius: 0.2
     - _IndicatorGlow: 0.62
-    - _LightGrain: 0.35
-    - _LastMoveLineWidth: 0.035
+    - _LightGrain: 0.25
     - _Metallic: 0
     m_Colors:
-    - _BlackPathwayAccentColor: {r: 0.42, g: 0.9, b: 0.47, a: 1}
-    - _BlackPathwayColor: {r: 0.42, g: 0.9, b: 0.47, a: 1}
-    - _BlackPathwayOutlineColor: {r: 0.42, g: 0.9, b: 0.47, a: 1}
     - _CheckCornerColor: {r: 0.9411765, g: 0.39215687, b: 0.42745098, a: 1}
     - _CheckFillColor: {r: 0.47843137, g: 0.1254902, b: 0.17254902, a: 0.35}
     - _CheckGlowColor: {r: 0.78431374, g: 0.19607843, b: 0.25882354, a: 0.3}
     - _CheckInnerBorderColor: {r: 0.6627451, g: 0.18431373, b: 0.24313726, a: 0.85}
     - _CheckOuterBorderColor: {r: 0.83137256, g: 0.2784314, b: 0.3254902, a: 1}
-    - _Color1: {r: 0.449, g: 0.375, b: 0.291, a: 1}
-    - _Color2: {r: 0.833, g: 0.730, b: 0.581, a: 1}
-    - _Indicator1: {r: 0.61176, g: 0.68627, b: 0.53333, a: 1}
-    - _Indicator2: {r: 0.7764706, g: 0.23921569, b: 0.2901961, a: 1}
-    - _Indicator3: {r: 0.42, g: 0.9, b: 0.47, a: 1}
-    - _LegalFillColor: {r: 0.08, g: 0.27, b: 0.14, a: 0.72}
+    - _Color1: {r: 0.413, g: 0.340, b: 0.257, a: 1}
+    - _Color2: {r: 0.819, g: 0.718, b: 0.571, a: 1}
+    - _HighlightColor: {r: 1, g: 1, b: 0.2, a: 0.5}
+    - _HintColor: {r: 0, g: 0, b: 0, a: 0.4}
   m_BuildTextureStacks: []

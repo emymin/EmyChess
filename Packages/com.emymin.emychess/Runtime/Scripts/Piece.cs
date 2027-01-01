@@ -327,7 +327,7 @@ namespace Emychess
         //TODO there should be a desktop mode that gets a nicer view of the board and can move with mouse
 
         /// <summary>
-        /// Function to be called when the piece prepared for a move (for example, when it's picked up). Finds all legal moves, stores them in <see cref="legalMoves"/> and shows them on the board with <see cref="Board.SetIndicator(int, int, float)"/>
+        /// Function to be called when the piece prepared for a move (for example, when it's picked up). Finds all legal moves, stores them in <see cref="legalMoves"/> and shows them on the board with <see cref="Board.ShowPossibleMoves(Piece, Vector2[])"/>
         /// </summary>
         public void PiecePicked()
         {
@@ -335,9 +335,7 @@ namespace Emychess
             board._RefreshPositionIndicators();
             if (board.currentRules.anarchy)
             {
-                // Every square is valid in Free Placement, so mark only the
-                // lifted piece's origin instead of flooding all 64 squares.
-                board.SetIndicator(x, y, 4);
+                board.ShowPossibleMoves(this, null);
                 board.ShowDesktopFreePlacementTargets(this);
             }
             else
@@ -346,14 +344,7 @@ namespace Emychess
                 bool desktop = localPlayer != null && !localPlayer.IsUserInVR();
                 if (!desktop) board._AllPiecesUngrabbable();
                 legalMoves = board.currentRules.GetAllLegalMoves(this, board);
-                foreach (Vector2 legalMove in legalMoves)
-                {
-                    if (legalMove != board.currentRules.legalMovesIgnoreMarker)
-                    {
-                        if (legalMove == board.currentRules.legalMovesEndMarker) { break; }
-                        board.SetIndicator((int)legalMove.x, (int)legalMove.y, 1);
-                    }
-                }
+                board.ShowPossibleMoves(this, legalMoves);
                 board.ShowDesktopMoveTargets(this, legalMoves);
             }
         }

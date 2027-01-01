@@ -37,8 +37,8 @@ namespace Emychess.Misc
         public Sprite[] blackSprites;
         public Color lightSquare = new Color(0.933f, 0.933f, 0.824f, 1f);
         public Color darkSquare = new Color(0.463f, 0.588f, 0.337f, 1f);
-        public Color lightLastMove = new Color(0.965f, 0.902f, 0.420f, 1f);
-        public Color darkLastMove = new Color(0.765f, 0.722f, 0.275f, 1f);
+        public Color lightLastMove = new Color(0.969f, 0.969f, 0.514f, 1f);
+        public Color darkLastMove = new Color(0.733f, 0.796f, 0.271f, 1f);
 
         [Header("Size, as a multiple of the size it opens with")]
         public float minimumSize = 0.15f;

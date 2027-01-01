@@ -19,7 +19,7 @@ Featuring:
 - Free placement mode without move checking, where pieces can be added and removed
 
 ## How to play
-- In VR, grab a piece and drop it on a square. On desktop, click the piece, then click one of the marked squares
+- In VR, grab a piece and drop it on a square. On desktop, click the piece, then click one of the marked squares. Yellow squares show the last move and the piece you picked up, dots show where it can go, and dark corners show what it can take
 - Sit down with `Play White` or `Play Black`, then pick a mode on the strip across the board. It disappears when the game starts
 - `-` and `+` set the time for both players, `<` and `>` set the increment. Press `Split` once to change only White's time, again for only Black's, and a third time to give both the same time
 - When a pawn reaches the last rank, the four pieces it can become appear above it. Click one of them

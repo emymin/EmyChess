@@ -64339,8 +64339,8 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 61b0794995edf0c48b3bd4648c8e4158, type: 3}
   lightSquare: {r: 0.933, g: 0.933, b: 0.824, a: 1}
   darkSquare: {r: 0.463, g: 0.588, b: 0.337, a: 1}
-  lightLastMove: {r: 0.965, g: 0.902, b: 0.42, a: 1}
-  darkLastMove: {r: 0.765, g: 0.722, b: 0.275, a: 1}
+  lightLastMove: {r: 0.969, g: 0.969, b: 0.514, a: 1}
+  darkLastMove: {r: 0.733, g: 0.796, b: 0.271, a: 1}
 --- !u!1 &1087236282051454917
 GameObject:
   m_ObjectHideFlags: 0

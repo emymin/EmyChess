@@ -4,23 +4,21 @@ Shader "EmyChess/Board"
     {
         _Color1 ("Dark Squares", Color) = (0.42,0.35,0.28,1)
         _Color2("Light Squares",Color)=(0.89,0.78,0.62,1)
-        _Indicator1("Legal Moves Indicator Color",Color)=(0.61176,0.68627,0.53333,1)
-        _LegalFillColor("Legal Moves Square Fill",Color)=(0.08,0.27,0.14,0.72)
-        _Indicator2("Check Indicator Color",Color)=(0.77647,0.23922,0.29020,1)
+        _HighlightColor("Last Move and Picked Up Piece",Color)=(1,1,0.2,0.5)
+        _HintColor("Possible Moves",Color)=(0,0,0,0.4)
+        _HintDotRadius("Possible Move Dot Radius",Range(0,0.5))=0.2
+        _HintCircleRadius("Possible Capture Circle Radius",Range(0,0.7))=0.445
         _CheckFillColor("Check Square Fill",Color)=(0.47843,0.12549,0.17255,0.35)
         _CheckInnerBorderColor("Check Inner Border",Color)=(0.66275,0.18431,0.24314,0.85)
         _CheckOuterBorderColor("Check Outer Border",Color)=(0.83137,0.27843,0.32549,1)
         _CheckCornerColor("Check Corner Highlights",Color)=(0.94118,0.39216,0.42745,1)
         _CheckGlowColor("Check Soft Glow",Color)=(0.78431,0.19608,0.25882,0.30)
-        _Indicator3("White Pathway Color",Color)=(0.84706,0.73725,0.44706,1)
-        _BlackPathwayColor("Black Pathway Color",Color)=(0.30980,0.35686,0.34902,1)
-        _BlackPathwayAccentColor("Black Pathway Arrow Accent",Color)=(0.50980,0.56471,0.54902,1)
-        _BlackPathwayOutlineColor("Black Pathway Outline Color",Color)=(0.41961,0.46667,0.45490,1)
-        _LastMoveLineWidth("Last Move Route Width",Range(0.015,0.1))=0.035
-        _IndicatorGlow("Indicator Glow",Range(0,2))=0.8
+        _CheckRouteWidth("Check Route Width",Range(0.01,0.1))=0.0315
+        _IndicatorGlow("Check Glow",Range(0,2))=0.8
         _MainTex ("Light Squares Wood Grain", 2D) = "white" {}
-        _LightGrain("Light Squares Grain Strength",Range(0,1))=0.35
+        _LightGrain("Light Squares Grain Strength",Range(0,1))=0.25
         _DarkTex ("Dark Squares Wood Planks", 2D) = "white" {}
+        _DarkGrain("Dark Squares Grain Strength",Range(0,1))=0.75
         _Glossiness ("Smoothness", Range(0,1)) = 0.5
         _Metallic ("Metallic", Range(0,1)) = 0.0
     }
@@ -46,26 +44,19 @@ Shader "EmyChess/Board"
         half _Metallic;
         fixed4 _Color1;
         fixed4 _Color2;
-        fixed4 _Indicator1;
-        fixed4 _LegalFillColor;
-        fixed4 _Indicator2;
+        fixed4 _HighlightColor;
+        fixed4 _HintColor;
+        float _HintDotRadius;
+        float _HintCircleRadius;
         fixed4 _CheckFillColor;
         fixed4 _CheckInnerBorderColor;
         fixed4 _CheckOuterBorderColor;
         fixed4 _CheckCornerColor;
         fixed4 _CheckGlowColor;
-        fixed4 _Indicator3;
-        fixed4 _BlackPathwayColor;
-        fixed4 _BlackPathwayAccentColor;
-        fixed4 _BlackPathwayOutlineColor;
         float _Indicators[64];
         float _LightGrain;
-        float _HasLastMove;
-        float _FreePlacementMode;
-        float4 _LastMoveFrom;
-        float4 _LastMoveTo;
-        float _LastMoveIsWhite;
-        float _LastMoveLineWidth;
+        float _DarkGrain;
+        float _CheckRouteWidth;
         float _IndicatorGlow;
         float _HasPrimaryCheckRoute;
         float _HasSecondaryCheckRoute;
@@ -97,6 +88,13 @@ Shader "EmyChess/Board"
             return 1.0 - smoothstep(width, width + antialiasing, distanceToLine);
         }
 
+        // Mixes in sRGB like a 2D board does, so a tint is equally strong on dark and light squares
+        fixed3 Tint(fixed3 base, fixed4 tint, float amount)
+        {
+            fixed3 mixed = lerp(sqrt(base), sqrt(tint.rgb), tint.a * amount);
+            return mixed * mixed;
+        }
+
         float4 CheckRouteLayers(float2 boardPosition, float2 sourceSquare, float2 targetSquare, float antialiasing)
         {
             float2 routeSource = sourceSquare + 0.5;
@@ -114,9 +112,8 @@ Shader "EmyChess/Board"
             float knightDistance = min(DistanceToSegment(boardPosition, routeSource, elbow),
                                        DistanceToSegment(boardPosition, elbow, routeTarget));
             float routeDistance = lerp(directDistance, knightDistance, isKnight);
-            float routeWidth = _LastMoveLineWidth * 0.9;
-            float core = SoftLine(routeDistance, routeWidth, antialiasing);
-            float glow = SoftLine(routeDistance, routeWidth + 0.10, antialiasing * 1.5);
+            float core = SoftLine(routeDistance, _CheckRouteWidth, antialiasing);
+            float glow = SoftLine(routeDistance, _CheckRouteWidth + 0.10, antialiasing * 1.5);
 
             float2 finalLegSource = lerp(routeSource, elbow, isKnight);
             float2 directionToKing = normalize(routeTarget - finalLegSource);
@@ -126,7 +123,7 @@ Shader "EmyChess/Board"
             float arrowDistance = min(
                 DistanceToSegment(boardPosition, arrowTip, arrowBack + perpendicular * 0.11),
                 DistanceToSegment(boardPosition, arrowTip, arrowBack - perpendicular * 0.11));
-            float arrow = SoftLine(arrowDistance, routeWidth * 1.2, antialiasing);
+            float arrow = SoftLine(arrowDistance, _CheckRouteWidth * 1.2, antialiasing);
 
             float midpointSpark = SoftLine(length(boardPosition - lerp(routeSource, routeTarget, 0.5)), 0.052, antialiasing);
             float elbowSpark = SoftLine(length(boardPosition - elbow), 0.070, antialiasing) * isKnight;
@@ -150,53 +147,25 @@ Shader "EmyChess/Board"
             // The wood runs from player to player. One texture covers two light
             // squares or four dark ones, so the planks stay narrow.
             fixed3 light = _Color2.rgb * lerp(1, tex2D(_MainTex, uv * 0.5).rgb, _LightGrain);
-            fixed3 dark = _Color1.rgb * tex2D(_DarkTex, uv.yx * 0.25).rgb;
+            fixed3 dark = _Color1.rgb * lerp(1, tex2D(_DarkTex, uv.yx * 0.25).rgb, _DarkGrain);
             c.rgb = lerp(dark, light, square);
             float pixel = max(fwidth(uv.x), fwidth(uv.y));
             float3 emission = 0;
 
-            // Draw the last-move route in board space. Knight moves get the same
-            // deliberate L-shaped route used by premium physical chess tables.
-            if (_HasLastMove > 0.5)
-            {
-                float2 routeStart = _LastMoveFrom.xy + 0.5;
-                float2 routeEnd = _LastMoveTo.xy + 0.5;
-                float2 routeDelta = abs(routeEnd - routeStart);
-                float isKnight = step(0.5, min(routeDelta.x, routeDelta.y)) *
-                                 (1.0 - step(1.5, min(routeDelta.x, routeDelta.y))) *
-                                 step(1.5, max(routeDelta.x, routeDelta.y)) *
-                                 (1.0 - step(2.5, max(routeDelta.x, routeDelta.y)));
+            // What Board.cs marks on this square: 1 possible move, 2 check,
+            // 3 possible capture, and 10 more if the square is highlighted.
+            float indicator = _Indicators[(int)id.x * 8 + (int)id.y];
+            float highlighted = step(9.5, indicator);
+            indicator -= highlighted * 10;
+            float smoothEdge = SoftLine(max(abs(squareUV.x), abs(squareUV.y)), 0.5 - pixel, pixel);
+            c.rgb = Tint(c.rgb, _HighlightColor, highlighted * smoothEdge);
 
-                float2 elbow = routeDelta.x > routeDelta.y
-                    ? float2(routeEnd.x, routeStart.y)
-                    : float2(routeStart.x, routeEnd.y);
-                float straightDistance = DistanceToSegment(uv, routeStart, routeEnd);
-                float knightDistance = min(DistanceToSegment(uv, routeStart, elbow),
-                                           DistanceToSegment(uv, elbow, routeEnd));
-                float routeDistance = lerp(straightDistance, knightDistance, isKnight);
-                float routeCore = SoftLine(routeDistance, _LastMoveLineWidth, pixel);
-                float routeGlow = SoftLine(routeDistance, _LastMoveLineWidth + 0.11, pixel * 1.5);
-
-                // Waypoints and an arrowhead make direction readable even when a
-                // tall piece hides the centre of the destination square.
-                float routeSpark = SoftLine(length(uv - lerp(routeStart, routeEnd, 0.5)), 0.055, pixel);
-                float elbowSpark = SoftLine(length(uv - elbow), 0.075, pixel) * isKnight;
-                float2 finalLegStart = lerp(routeStart, elbow, isKnight);
-                float2 finalDirection = normalize(routeEnd - finalLegStart);
-                float2 finalPerpendicular = float2(-finalDirection.y, finalDirection.x);
-                float2 arrowTip = routeEnd - finalDirection * 0.41;
-                float2 arrowBack = arrowTip - finalDirection * 0.18;
-                float arrowDistance = min(
-                    DistanceToSegment(uv, arrowTip, arrowBack + finalPerpendicular * 0.11),
-                    DistanceToSegment(uv, arrowTip, arrowBack - finalPerpendicular * 0.11));
-                float arrow = SoftLine(arrowDistance, _LastMoveLineWidth * 1.15, pixel);
-                float3 routeColor = lerp(_BlackPathwayColor.rgb, _Indicator3.rgb, _LastMoveIsWhite);
-                float3 routeAccentColor = lerp(_BlackPathwayAccentColor.rgb, _Indicator3.rgb, _LastMoveIsWhite);
-                c.rgb = lerp(c.rgb, routeColor, routeGlow * 0.12 + routeCore * 0.72);
-                c.rgb = lerp(c.rgb, routeAccentColor, arrow * 0.78 + routeSpark * 0.24 + elbowSpark * 0.34);
-                emission += routeColor * (routeCore * 0.42 + routeGlow * 0.045) * _IndicatorGlow;
-                emission += routeAccentColor * (routeSpark * 0.32 + elbowSpark * 0.58 + arrow * 0.72) * _IndicatorGlow;
-            }
+            // A dot on empty squares. Around a piece that can be taken the corners are
+            // marked instead, because the piece would hide a dot.
+            float centerDistance = length(squareUV);
+            float dotMark = SoftLine(centerDistance, _HintDotRadius, pixel) * (1 - step(1.5, indicator)) * step(0.5, indicator);
+            float cornerMark = (1 - SoftLine(centerDistance, _HintCircleRadius, pixel)) * step(2.5, indicator) * smoothEdge;
+            c.rgb = Tint(c.rgb, _HintColor, dotMark + cornerMark);
 
             // One route is used for a normal check; a second route is layered in
             // for double check. Both terminate with an arrow at the checked king.
@@ -216,36 +185,6 @@ Shader "EmyChess/Board"
                 emission += _CheckGlowColor.rgb * checkRoute.y * 0.08 * _IndicatorGlow;
                 emission += _CheckOuterBorderColor.rgb * checkRoute.x * 0.34 * _IndicatorGlow;
                 emission += _CheckCornerColor.rgb * (checkRoute.z * 0.62 + checkRoute.w * 0.28) * _IndicatorGlow;
-            }
-
-            float indicator = _Indicators[(int)id.x * 8 + (int)id.y];
-            float squareEdgeDistance = abs(max(abs(squareUV.x), abs(squareUV.y)) - 0.455);
-
-            // Legal destinations use the same restrained engraved-gold language
-            // as last move, but with a finer frame and softer glow.
-            if ((_FreePlacementMode < 0.5 && indicator > 0.5 && indicator < 1.5) ||
-                (indicator > 3.5 && indicator < 4.5))
-            {
-                float legalFrame = SoftLine(squareEdgeDistance, 0.007, pixel);
-                float legalAura = SoftLine(squareEdgeDistance, 0.040, pixel * 1.35);
-                float cornerMask = smoothstep(0.30, 0.40, min(abs(squareUV.x), abs(squareUV.y)));
-                c.rgb = lerp(c.rgb, _LegalFillColor.rgb, _LegalFillColor.a);
-                c.rgb = lerp(c.rgb, _Indicator1.rgb,
-                             legalFrame * 0.76 + legalAura * 0.045 + legalFrame * cornerMask * 0.16);
-                emission += _Indicator1.rgb *
-                            (legalFrame * 0.24 + legalAura * 0.018) * _IndicatorGlow;
-            }
-
-            // Keep the frame close to the tile boundary so it reads as a crisp
-            // square outline instead of a thick inset band.
-            // Gold engraved-style frame on both last-move endpoints.
-            if (indicator > 2.5 && indicator < 3.5)
-            {
-                float3 endpointColor = lerp(_BlackPathwayOutlineColor.rgb, _Indicator3.rgb, _LastMoveIsWhite);
-                float lastFrame = SoftLine(squareEdgeDistance, 0.010, pixel);
-                float lastAura = SoftLine(squareEdgeDistance, 0.070, pixel);
-                c.rgb = lerp(c.rgb, endpointColor, lastFrame * 0.88 + lastAura * 0.055);
-                emission += endpointColor * (lastFrame * 0.52 + lastAura * 0.025) * _IndicatorGlow;
             }
 
             // Check takes precedence. Five restrained crimson layers keep the

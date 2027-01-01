@@ -36,10 +36,13 @@ namespace Emychess
         public Piece[] grid;
         private bool placingPieces;
         /// <summary>
-        /// Used to set indicators on the board shader (for legal moves)
+        /// What Board.shader draws on each square: one of the marks below, plus <see cref="IndicatorHighlighted"/> for the last move and a picked up piece
         /// </summary>
-        [HideInInspector]
         private float[] IndicatorArray;
+        private const float IndicatorMove = 1f;
+        private const float IndicatorCheck = 2f;
+        private const float IndicatorCapture = 3f;
+        private const float IndicatorHighlighted = 10f;
         private bool hasPrimaryCheckRoute;
         private bool hasSecondaryCheckRoute;
         private Vector2 primaryCheckRouteFrom;
@@ -846,27 +849,6 @@ namespace Emychess
         {
             Material boardMaterial = board_renderer.material;
             boardMaterial.SetFloatArray("_Indicators", IndicatorArray);
-            boardMaterial.SetFloat("_FreePlacementMode",
-                chessManager != null && chessManager.anarchy ? 1f : 0f);
-
-            // The move itself is already network-synchronised by ChessManager. Pass
-            // its endpoints to the board shader so it can draw a continuous route
-            // without another synced GameObject or LineRenderer.
-            bool positionIndicatorsActive = chessManager != null &&
-                                            (chessManager.inProgress || chessManager.replayPlyCount > 0);
-            bool showLastMove = positionIndicatorsActive && chessManager.hasLastMove &&
-                                chessManager.lastMoveFrom != chessManager.lastMoveTo;
-            boardMaterial.SetFloat("_HasLastMove", showLastMove ? 1f : 0f);
-            if (showLastMove)
-            {
-                boardMaterial.SetVector("_LastMoveFrom", new Vector4(chessManager.lastMoveFrom / 8, chessManager.lastMoveFrom % 8, 0f, 0f));
-                boardMaterial.SetVector("_LastMoveTo", new Vector4(chessManager.lastMoveTo / 8, chessManager.lastMoveTo % 8, 0f, 0f));
-
-                Piece lastMovedPiece = grid != null ? grid[chessManager.lastMoveTo] : null;
-                bool lastMoveWasWhite = lastMovedPiece != null ? lastMovedPiece.white : !chessManager.currentSide;
-                boardMaterial.SetFloat("_LastMoveIsWhite", lastMoveWasWhite ? 1f : 0f);
-            }
-
             boardMaterial.SetFloat("_HasPrimaryCheckRoute", hasPrimaryCheckRoute ? 1f : 0f);
             boardMaterial.SetFloat("_HasSecondaryCheckRoute", hasSecondaryCheckRoute ? 1f : 0f);
             if (hasPrimaryCheckRoute)
@@ -879,17 +861,29 @@ namespace Emychess
                 boardMaterial.SetVector("_SecondaryCheckRouteFrom", new Vector4(secondaryCheckRouteFrom.x, secondaryCheckRouteFrom.y, 0f, 0f));
             }
         }
+
         /// <summary>
-        /// Set an indicator on the board
+        /// Highlight a picked up piece and mark the squares it can move to
         /// </summary>
-        /// <param name="x"></param>
-        /// <param name="y"></param>
-        /// <param name="indicatorValue">0 none, 1 legal move, 2 check, 3 last move, 4 Free Placement pickup origin</param>
-        public void SetIndicator(int x, int y, float indicatorValue)
+        /// <param name="piece"></param>
+        /// <param name="legalMoves">Null in Free Placement, where every square is allowed and none is marked</param>
+        public void ShowPossibleMoves(Piece piece, Vector2[] legalMoves)
         {
-            IndicatorArray[x * 8 + y] = indicatorValue;
+            int pieceIndex = GridToIndex(piece.x, piece.y);
+            if (IndicatorArray[pieceIndex] < IndicatorHighlighted) IndicatorArray[pieceIndex] += IndicatorHighlighted;
+            if (legalMoves != null)
+            {
+                foreach (Vector2 legalMove in legalMoves)
+                {
+                    if (legalMove == currentRules.legalMovesEndMarker) break;
+                    if (legalMove == currentRules.legalMovesIgnoreMarker) continue;
+                    int index = GridToIndex((int)legalMove.x, (int)legalMove.y);
+                    IndicatorArray[index] += grid[index] == null ? IndicatorMove : IndicatorCapture;
+                }
+            }
             _RefreshIndicators();
         }
+
         public void _ClearIndicators()
         {
             CancelDesktopMoveSelection();
@@ -900,8 +894,7 @@ namespace Emychess
         }
 
         /// <summary>
-        /// Restore indicators that describe the current position. Last move uses
-        /// indicator 3 and check uses indicator 2, with check taking precedence.
+        /// Restore the indicators that describe the current position: the last move and check.
         /// </summary>
         public void _RefreshPositionIndicators()
         {
@@ -913,8 +906,8 @@ namespace Emychess
             if (positionIndicatorsActive && chessManager.hasLastMove &&
                 chessManager.lastMoveFrom != chessManager.lastMoveTo)
             {
-                IndicatorArray[chessManager.lastMoveFrom] = 3;
-                IndicatorArray[chessManager.lastMoveTo] = 3;
+                IndicatorArray[chessManager.lastMoveFrom] = IndicatorHighlighted;
+                IndicatorArray[chessManager.lastMoveTo] = IndicatorHighlighted;
             }
 
             if (positionIndicatorsActive && !currentRules.anarchy)
@@ -923,7 +916,7 @@ namespace Emychess
                 if (currentKing != null && currentKing.gameObject.activeInHierarchy &&
                     currentRules.isKingInCheck(currentKing.GetVec(), grid, this, PawnThatDidADoublePushLastRound, currentKing.white))
                 {
-                    IndicatorArray[GridToIndex(currentKing.x, currentKing.y)] = 2;
+                    IndicatorArray[GridToIndex(currentKing.x, currentKing.y)] = IndicatorCheck;
                     checkRouteTo = currentKing.GetVec();
 
                     Piece[] activePieces = GetAllPieces();
@@ -950,20 +943,6 @@ namespace Emychess
             _RefreshIndicators();
         }
 
-        /// <summary>
-        /// Display debug indicators on the board for every spot on the <see cref="grid"/> that contains a piece
-        /// </summary>
-        /// <param name="grid"></param>
-        public void _DebugGrid(Piece[] grid)
-        {
-            _ClearIndicators();
-            for(int i = 0; i < 64; i++)
-            {
-                if (grid[i] == null) { IndicatorArray[i] = 0; }
-                else { IndicatorArray[i] = 3; }
-            }
-            _RefreshIndicators();
-        }
         /// <summary>
         /// Logs a grid to the console
         /// </summary>

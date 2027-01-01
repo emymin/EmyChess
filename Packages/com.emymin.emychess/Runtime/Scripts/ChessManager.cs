@@ -2151,7 +2151,6 @@ namespace Emychess
                 {
                     bool isKingInCheck = board.currentRules.isKingInCheck(currentKing.GetVec(), board.grid, board, board.PawnThatDidADoublePushLastRound, currentSide);
                     checkedKing = isKingInCheck;
-                    //if (isKingInCheck) { board.SetIndicator(currentKing.x, currentKing.y, 2); Debug.Log("King is in check"); } //TODO king in check should be moved to the refreshUI
                     int endState = board._CheckIfGameOver(currentSide, isKingInCheck);
                     if (endState == 0)
                     {
