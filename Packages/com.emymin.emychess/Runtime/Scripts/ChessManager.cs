@@ -218,6 +218,7 @@ namespace Emychess
         private const byte MaximumRegistrationRequestAttempts = 12;
 
         public GameOverMessage gameOverMessage;
+        public AfkWarning afkWarning;
 
         [Header("Eval Bar")]
         [Tooltip("Image with type=Filled, method=Horizontal, origin=Left. 1=white, 0=black.")]
@@ -499,14 +500,14 @@ namespace Emychess
             pgnImportControls.SetActive(canImport);
             pgnImportClosed.SetActive(!canImport);
             replayPanel.SetActive(replayPage && !menuVisible);
-            setupPanel.SetActive(!inProgress && !replayPage);
+            setupPanel.SetActive(!inProgress && !replayPage && !afkWarning.isShown);
             clockSetupButtons.SetActive(!inProgress);
             gameModeLabel.text = !inProgress ? "" : anarchy ? "Free placement" : chess960 ? "Chess 960" : "Standard mode";
             clearBoardPanel.SetActive(anarchy && canAct && localIsSeated && !replayPage && !menuVisible);
             standardModeMarker.SetActive(!anarchy && !chess960);
             chess960Marker.SetActive(chess960);
             freePlacementMarker.SetActive(anarchy);
-            resetButton.SetActive(MayChangeTable(localPlayer));
+            resetButton.SetActive(MayResetTable(localPlayer));
             undoButton.SetActive(localIsSeated && inProgress && replayPlyCount > 0 && replayPly == replayPlyCount);
             boardScaleLabel.text = "Board size " + Mathf.RoundToInt(boardScale * 100f) + "%";
             boardScaleSlider.interactable = localIsSeated || !inProgress;
@@ -1695,6 +1696,21 @@ namespace Emychess
             return player != null && (isRegistered(player) || (!isWhiteRegistered && !isBlackRegistered));
         }
 
+        /// <summary>A table that waits for somebody who is away can be freed by everybody.</summary>
+        private bool MayResetTable(VRCPlayerApi player)
+        {
+            return MayChangeTable(player) || afkWarning.isShown;
+        }
+
+        /// <summary>The number of moves made so far while one of the players has the move, otherwise -1.</summary>
+        public int GetTurn() { return IsPlaying() && !anarchy ? replayPlyCount : -1; }
+
+        /// <summary>Whether the table waits for the player of this colour. Without turns it waits for everybody who sits there.</summary>
+        public bool IsAwaited(bool white)
+        {
+            return GetPlayer(white) != null && (GetTurn() < 0 || currentSide == white);
+        }
+
         public bool ImportPGN(string pgn)
         {
             if (!CanImportPgn())
@@ -2489,7 +2505,7 @@ namespace Emychess
         /// </summary>
         [PublicAPI] public void _ResetTable()
         {
-            if (!MayChangeTable(Networking.LocalPlayer)) return;
+            if (!MayResetTable(Networking.LocalPlayer)) return;
             replayModeVisible = false;
             menuVisible = false;
             EndGameInternal(true);

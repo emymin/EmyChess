@@ -26,7 +26,8 @@ Featuring:
 - Hold `Resign`, `Offer draw` or `Reset` for two seconds until the button is full. `Reset` is the red arrow at the end of the table, behind the clock. It empties the whole table: both seats, the game, the mode and the clock. It is also how you leave. After a game, `Rematch` plays again with the same players and time
 - `2D View` opens a flat board next to the table, for you only. Grab it to move it, `-` and `+` change its size, `Flip` turns the board round. In VR, hold it against your other wrist and let go to wear it; grab it again to take it off
 - In Free Placement, spare pieces stand beside the board. Grab one in VR, or click it and then a square on desktop. To remove a piece in VR, drop it well away from the board
-- If a player leaves the instance, their seat becomes free and the game stops without a result, so it is not listed on the match history board. If they are only away, their clock keeps running and they lose on time. Without a clock the game waits until the other player holds `Reset`
+- If a player leaves the instance, their seat becomes free and the game stops without a result, so it is not listed on the match history board. If they are only away, their clock keeps running and they lose on time
+- If the player to move does not click or grab anything for three minutes, a sign above the board says who is AFK, and from then on anyone can hold `Reset` to free the table. One click or grab at the table by that player takes the sign away. Before and after a game it counts for both players. Change `After Seconds` on `AfkWarning` for another time
 - In Chess 960, castle by moving the king onto your own rook. Choose the mode again for another starting position
 
 ## Setup
