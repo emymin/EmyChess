@@ -40,7 +40,7 @@ namespace Emychess
         public Text incrementDisplay;
 
         [Header("Performance")]
-        [Tooltip("Clock UI update rate while running. The clock value still uses Time.time, so throttling does not reduce accuracy.")]
+        [Tooltip("Seconds between two updates of the running clock. A longer interval does not make it less accurate.")]
         public float displayRefreshInterval = 0.05f;
 
         [Header("Time warning SFX")]
@@ -52,15 +52,13 @@ namespace Emychess
         private float[] timePresets = new float[] { 0f, 60f, 180f, 300f, 600f, 900f, 1800f }; // zero is no time control
         private float[] incrementPresets = new float[] { 0f, 1f, 2f, 3f, 5f, 10f, 15f, 30f };
 
-        private float startingTime;
         private float startingTimeWhite;
         private float startingTimeBlack;
-        private float startedCountingDownTime;
+        private float lastTick;
         private bool minuteWarnedWhite;
         private bool minuteWarnedBlack;
         private bool tenSecondWarnedWhite;
         private bool tenSecondWarnedBlack;
-        private float nextOwnerDisplayRefreshTime;
         
         /// <summary>Formats a clock as 6:51, 1:05:00 or, below ten seconds, 9.4.</summary>
         public string GetTimeString(float time)
@@ -200,15 +198,14 @@ namespace Emychess
             else _RefreshDisplay();
         }
 
-        public void _RestoreClockState(float whiteTime, float blackTime, bool whiteSide, bool started)
+        public void _RestoreClockState(float whiteTime, float blackTime, bool whiteSide)
         {
             Networking.SetOwner(Networking.LocalPlayer, gameObject);
             timeWhite = Mathf.Max(0f, whiteTime);
             timeBlack = Mathf.Max(0f, blackTime);
             isCurrentSideWhite = whiteSide;
-            isStarted = started && timeWhite > 0f && timeBlack > 0f;
-            startedCountingDownTime = Time.time;
-            startingTime = whiteSide ? timeWhite : timeBlack;
+            isStarted = timeWhite > 0f && timeBlack > 0f;
+            lastTick = Time.time;
             _RefreshDisplay();
         }
 
@@ -235,8 +232,7 @@ namespace Emychess
 
                 Networking.SetOwner(Networking.LocalPlayer, this.gameObject); //TODO the side currently counting down should have ownership of the timer
                 isCurrentSideWhite = white;
-                startedCountingDownTime = Time.time;
-                startingTime = white ? timeWhite : timeBlack;
+                lastTick = Time.time;
                 splitSide = 0;
                 isStarted = true;
             }
@@ -304,18 +300,23 @@ namespace Emychess
 
         public void Update()
         {
-            if (Networking.GetOwner(this.gameObject) != Networking.LocalPlayer || !isStarted) return;
+            if (!isStarted || !Networking.IsOwner(gameObject))
+            {
+                // Whoever takes the clock over goes on from the synced time.
+                lastTick = Time.time;
+                return;
+            }
             if (chessManager == null || !chessManager.inProgress || chessManager.IsGameFinished())
             {
                 _StopForGameOver();
                 return;
             }
-            if (Time.time < nextOwnerDisplayRefreshTime) return;
+            float elapsed = Time.time - lastTick;
+            if (elapsed < Mathf.Max(0.02f, displayRefreshInterval)) return;
 
-            float interval = displayRefreshInterval < 0.02f ? 0.02f : displayRefreshInterval;
-            nextOwnerDisplayRefreshTime = Time.time + interval;
+            lastTick = Time.time;
             float previousTime = isCurrentSideWhite ? timeWhite : timeBlack;
-            float newTime = startingTime - (Time.time - startedCountingDownTime);
+            float newTime = previousTime - elapsed;
             CheckTimeWarnings(previousTime, newTime, isCurrentSideWhite);
             bool success = _SetTime(newTime, isCurrentSideWhite);
             if (!success && newTime <= 0 && chessManager.inProgress)
@@ -342,6 +343,11 @@ namespace Emychess
             else timeBlack = Mathf.Max(0f, timeBlack);
             isStarted = false;
             _RefreshDisplay();
+        }
+
+        public override void OnOwnershipTransferred(VRCPlayerApi newOwner)
+        {
+            if (chessManager != null) chessManager._ReplaceSleepingOwners();
         }
 
         [PublicAPI] public void PlayTimeUpVictory()

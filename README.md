@@ -26,6 +26,7 @@ Featuring:
 - Hold `Resign`, `Offer draw` or `Reset` for two seconds until the button is full. `Reset` is the red arrow at the end of the table, behind the clock. It empties the whole table: both seats, the game, the mode and the clock. It is also how you leave. After a game, `Rematch` plays again with the same players and time
 - `2D View` opens a flat board next to the table, for you only. Grab it to move it, `-` and `+` change its size, `Flip` turns the board round. In VR, hold it against your other wrist and let go to wear it; grab it again to take it off
 - In Free Placement, spare pieces stand beside the board. Grab one in VR, or click it and then a square on desktop. To remove a piece in VR, drop it well away from the board
+- If a player leaves the instance, their seat becomes free and the game stops without a result, so it is not listed on the match history board. If they are only away, their clock keeps running and they lose on time. Without a clock the game waits until the other player holds `Reset`
 - In Chess 960, castle by moving the king onto your own rook. Choose the mode again for another starting position
 
 ## Setup
@@ -43,6 +44,13 @@ This board was made with Unity 2022.3.22f1 and VRChat Worlds SDK 3.10.4, which i
 2. In its `Tables` list, add one entry per chess table and drag the `ChessManager` of that table into it
 
 It lists the last 15 finished games of all those tables for everybody, with the newest on top. `Export PGN` shows them as one PGN text to copy. Imported games and Free Placement are not listed, and the list starts empty in every new instance. `ExampleScene` shows one table and one board connected.
+
+Each game carries the names, result, date, time control, and for Chess 960 the starting position. A website that reads one game at a time needs each game pasted separately. The `Replay / PGN` page of a table exports only its own game and adds the clock times.
+
+### Standalone Quest
+The prefab follows VRChat's rules for Quest worlds, but has not been tested on a headset yet. When you build a world with it:
+- One table has about 45,000 triangles. VRChat [recommends](https://creators.vrchat.com/platforms/android/quest-content-optimization/) about 250,000 for a whole Quest world, so plan the number of tables with that in mind
+- Bake the lights of your world. `ExampleScene` has one realtime light with soft shadows, which is only meant for a quick look
 
 ### Known issue
 The legs of the table are not in this repository, so the table top floats until you put your own table under it. If your table sticks through it, move or hide `TableUI/TableTop`.

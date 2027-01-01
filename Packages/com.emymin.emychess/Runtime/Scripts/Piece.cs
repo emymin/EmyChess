@@ -128,8 +128,7 @@ namespace Emychess
             if (pieceRenderer == null) { pieceRenderer = GetComponent<Renderer>(); }
             RefreshPieceMaterial();
 
-            board._RegenerateGrid();
-            board.chessManager.RefreshPiecePlacerPieceCount();
+            board._OnPieceChanged();
 
             if ((board.whiteKing == null || !board.whiteKing.gameObject.activeInHierarchy) && type == "king" && white) { board.whiteKing = this; }
             if ((board.blackKing == null || !board.blackKing.gameObject.activeInHierarchy) && type == "king" && !white) { board.blackKing = this; }
@@ -480,6 +479,7 @@ namespace Emychess
                 {
                     if (movex<-3||movex>11||movey<-3||movey>11){
                         _Capture();
+                        board._OnPieceChanged();
                         board.chessManager.PublishFreePlacement();
                         return;
                     }

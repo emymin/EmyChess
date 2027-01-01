@@ -79,10 +79,17 @@ namespace Emychess
         [UdonSynced][HideInInspector] public int gameId;
         [UdonSynced][HideInInspector] public string pgnWhiteName = "";
         [UdonSynced][HideInInspector] public string pgnBlackName = "";
+        [UdonSynced][HideInInspector] public string pgnDate = "";
+        [UdonSynced][HideInInspector] public string pgnTimeControl = "";
         [UdonSynced][HideInInspector] public int replayPly;
         [UdonSynced][HideInInspector] public int replayPlyCount;
+        /// <summary>
+        /// The FEN of the starting position, then for every move only what it changed, because all
+        /// of this is sent again after each move. Read it with <see cref="GetSnapshots"/>.
+        /// </summary>
         [UdonSynced][HideInInspector] public string replayFenHistory = "";
         [UdonSynced][HideInInspector] public string replayMoveHistory = "";
+        /// <summary>Both players' time at the start and after every move, in tenths of a second.</summary>
         [UdonSynced][HideInInspector] public string replayClockHistory = "";
         [UdonSynced][HideInInspector] public string whiteGraveyard = "";
         [UdonSynced][HideInInspector] public string blackGraveyard = "";
@@ -227,6 +234,7 @@ namespace Emychess
         private bool evalBarAnimating;
 
         private const string StandardStartRank = "RNBQKBNR";
+        private const string EightEmptySquares = "11111111";
         /// <summary>Chess 960 is selected: random starting positions, and the king castles by moving onto its rook.</summary>
         [UdonSynced][HideInInspector] public bool chess960;
         /// <summary>White's first rank at the start of the game, a-file first. Black mirrors it.</summary>
@@ -484,7 +492,9 @@ namespace Emychess
 
             bool replayPage = replayModeVisible || (inProgress && isViewingHistory);
             menuPanel.SetActive(menuVisible);
-            pgnPanel.SetActive(replayModeVisible && !menuVisible);
+            bool pgnPage = replayModeVisible && !menuVisible;
+            pgnPanel.SetActive(pgnPage);
+            if (pgnPage) SetPgnOutput(ExportPGN());
             bool canImport = CanImportPgn();
             pgnImportControls.SetActive(canImport);
             pgnImportClosed.SetActive(!canImport);
@@ -1266,30 +1276,39 @@ namespace Emychess
             if (checkmate) pendingSan += "#";
             else if (check) pendingSan += "+";
 
-            // _EndTurn has already switched the active side (and applied any
-            // Fischer increment), so the other side is the player who just
-            // moved. Record that player's remaining clock in standard PGN
-            // annotation form before adding the move to the output.
-            string moveText = pendingSan + GetPgnClockAnnotation(!currentSide);
+            // _EndTurn has already switched the active side.
             if (!currentSide)
             {
                 if (pgnMoveText != "") pgnMoveText += " ";
-                pgnMoveText += fullmoveNumber.ToString() + ". " + moveText;
+                pgnMoveText += fullmoveNumber.ToString() + ". " + pendingSan;
             }
             else
             {
-                pgnMoveText += " " + moveText;
+                pgnMoveText += " " + pendingSan;
                 fullmoveNumber++;
             }
             pendingSan = "";
         }
 
-        /// <summary>Returns the PGN clock annotation for the player who just moved.</summary>
-        private string GetPgnClockAnnotation(bool movedWhite)
+        /// <summary>Notes behind each move how much time its player had left, if the game had a clock.</summary>
+        private string AddClockNotes(string moves)
         {
-            if (timer == null) return "";
-            float remainingSeconds = movedWhite ? timer.timeWhite : timer.timeBlack;
-            return " { [%clk " + FormatPgnClock(remainingSeconds) + "] }";
+            // An imported game has no times of its own.
+            if (gameId == 0 || GetStartingTime(true) <= 0f) return moves;
+            string[] clocks = replayClockHistory.Split('|');
+            string result = "";
+            int ply = 0;
+            foreach (string token in moves.Split(' '))
+            {
+                if (result != "") result += " ";
+                result += token;
+                if (token == "" || token.EndsWith(".")) continue;
+                ply++;
+                if (ply >= clocks.Length) continue;
+                string tenths = clocks[ply].Split(',')[ply % 2 == 1 ? 0 : 1];
+                result += " { [%clk " + FormatPgnClock(int.Parse(tenths) / 10f) + "] }";
+            }
+            return result;
         }
 
         /// <summary>Formats a remaining clock in the PGN H:MM:SS clock format.</summary>
@@ -1307,7 +1326,6 @@ namespace Emychess
             board._RegenerateGrid();
             syncedFen = board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
             boardRevision++;
-            SetPgnOutput(ExportPGN());
         }
 
         private string EscapePgnTag(string value)
@@ -1361,24 +1379,17 @@ namespace Emychess
             return output;
         }
 
-        public string ExportPGN() { return BuildPgn(pgnMoveText); }
+        public string ExportPGN() { return BuildPgn(AddClockNotes(pgnMoveText)); }
 
         /// <summary>The PGN without the clock notes, which make up most of its length.</summary>
-        public string ExportPgnWithoutClocks()
-        {
-            string[] notes = pgnMoveText.Split('{');
-            string moves = notes[0];
-            for (int i = 1; i < notes.Length; i++) moves += notes[i].Substring(notes[i].IndexOf('}') + 1);
-            return BuildPgn(moves);
-        }
+        public string ExportPgnWithoutClocks() { return BuildPgn(pgnMoveText); }
 
         private string BuildPgn(string moveText)
         {
             string result = GetPgnResult();
-            VRCPlayerApi whitePlayer = GetPlayer(true);
-            VRCPlayerApi blackPlayer = GetPlayer(false);
-            string whiteName = whitePlayer == null ? (pgnWhiteName == "" ? "White" : pgnWhiteName) : whitePlayer.displayName;
-            string blackName = blackPlayer == null ? (pgnBlackName == "" ? "Black" : pgnBlackName) : blackPlayer.displayName;
+            // The names come from the record, because somebody else may have sat down since.
+            string whiteName = pgnWhiteName == "" ? "White" : pgnWhiteName;
+            string blackName = pgnBlackName == "" ? "Black" : pgnBlackName;
             string moves = moveText.Trim();
             string movetext = WrapPgnMovetext(moves == "" ? result : moves + " " + result);
             // Only a game that began from a shuffled first rank needs to state its start.
@@ -1388,11 +1399,12 @@ namespace Emychess
             string setup = shuffled ? "[Variant \"Chess960\"]\n[SetUp \"1\"]\n[FEN \"" + startFen + "\"]\n" : "";
             return "[Event \"VRChat EmyChess\"]\n" +
                    "[Site \"VRChat\"]\n" +
-                   "[Date \"????.??.??\"]\n" +
+                   "[Date \"" + (pgnDate == "" ? "????.??.??" : pgnDate) + "\"]\n" +
                    "[Round \"?\"]\n" +
                    "[White \"" + EscapePgnTag(whiteName) + "\"]\n" +
                    "[Black \"" + EscapePgnTag(blackName) + "\"]\n" +
                    "[Result \"" + result + "\"]\n" +
+                   "[TimeControl \"" + (pgnTimeControl == "" ? "?" : pgnTimeControl) + "\"]\n" +
                    "[Mode \"OTB\"]\n" + setup +
                    "[PlyCount \"" + replayPlyCount.ToString() + "\"]\n\n" + movetext;
         }
@@ -1636,6 +1648,8 @@ namespace Emychess
             gameId = 0;
             pgnWhiteName = "";
             pgnBlackName = "";
+            pgnDate = "";
+            pgnTimeControl = "";
             replayPly = 0;
             replayPlyCount = 0;
             replayFenHistory = "";
@@ -1714,9 +1728,12 @@ namespace Emychess
             inProgress = true;
             pgnWhiteName = ExtractPgnTag(pgn, "White");
             pgnBlackName = ExtractPgnTag(pgn, "Black");
+            pgnDate = ExtractPgnTag(pgn, "Date");
+            pgnTimeControl = ExtractPgnTag(pgn, "TimeControl");
 
             board._RegenerateGrid();
-            replayFenHistory = board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
+            string position = board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
+            replayFenHistory = position;
             replayClockHistory = GetClockSnapshot();
             string cleaned = CleanPgnMovetext(pgn);
 
@@ -1752,8 +1769,10 @@ namespace Emychess
                 if (!side) fullmoveNumber++;
                 side = !side;
                 currentSide = side;
-                replayFenHistory += "|" + board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
+                string nextPosition = board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
+                replayFenHistory += "|" + DescribeChange(position, nextPosition);
                 replayClockHistory += "|" + GetClockSnapshot();
+                position = nextPosition;
                 replayMoveHistory += lastAppliedFromIndex + "," + lastAppliedToIndex + ";";
                 ply++;
             }
@@ -1952,7 +1971,7 @@ namespace Emychess
             if (!isRegistered(Networking.LocalPlayer)) return false;
             if (replayPlyCount <= 0 || replayFenHistory == "") return false;
             int targetPly = Mathf.Clamp(requestedPly, 0, replayPlyCount);
-            string[] snapshots = replayFenHistory.Split('|');
+            string[] snapshots = GetSnapshots();
             if (targetPly >= snapshots.Length) return false;
             if (!IsReplayAnalysisActive() && board.GetPawnAwaitingPromotion() != null)
             {
@@ -2034,10 +2053,10 @@ namespace Emychess
         private void PlaySfx(AudioClip clip) { if (sfxAudioSource != null && clip != null) sfxAudioSource.PlayOneShot(clip, 0.5f); }
         private bool CheckThreefoldRepetition()
         {
-            if (replayPlyCount <= 0 || replayFenHistory == "") return false;
-            string[] snapshots = replayFenHistory.Split('|');
-            if (snapshots.Length == 0) return false;
-            
+            // No position can stand on the board three times before eight moves without a capture or a pawn move.
+            if (halfmoveClock < 8) return false;
+            string[] snapshots = GetSnapshots();
+
             string currentFenFull = board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
             string currentFenKey = GetFenKey(currentFenFull);
 
@@ -2112,7 +2131,9 @@ namespace Emychess
             if (checkedKing && !checkmate) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(PlayCheckSfx));
 
             // Catat posisi untuk replay di tengah pertandingan
-            replayFenHistory += "|" + board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
+            string[] snapshots = GetSnapshots();
+            replayFenHistory += "|" + DescribeChange(snapshots[snapshots.Length - 1],
+                board.GetFENString(currentSide, halfmoveClock, fullmoveNumber));
             replayMoveHistory += lastMoveFrom + "," + lastMoveTo + ";";
             replayClockHistory += "|" + GetClockSnapshot();
             replayPlyCount++;
@@ -2263,7 +2284,7 @@ namespace Emychess
             if (!inProgress || localPlayer == null || !isRegistered(localPlayer) ||
                 replayPlyCount <= 0 || replayFenHistory == "" || replayPly != replayPlyCount) return;
 
-            string[] snapshots = replayFenHistory.Split('|');
+            string[] snapshots = GetSnapshots();
             // A pawn waiting for its promotion is not a recorded ply yet, so only
             // that unfinished move is taken back.
             bool promotionPending = board.GetPawnAwaitingPromotion() != null;
@@ -2283,7 +2304,7 @@ namespace Emychess
             importingPgn = false;
 
             RestoreCapturedStateForUndo(currentFen, targetFen);
-            replayFenHistory = JoinHistory(snapshots, targetPly + 1, "|");
+            replayFenHistory = JoinHistory(replayFenHistory.Split('|'), targetPly + 1, "|");
             string[] moves = replayMoveHistory == "" ? new string[0] : replayMoveHistory.Split(';');
             replayMoveHistory = JoinHistory(moves, targetPly, ";");
             if (replayMoveHistory != "") replayMoveHistory += ";";
@@ -2309,6 +2330,61 @@ namespace Emychess
             RequestSerialization();
         }
 
+        /// <summary>The FEN of every position of the game, the starting position first.</summary>
+        private string[] GetSnapshots()
+        {
+            string[] snapshots = replayFenHistory.Split('|');
+            string[] start = snapshots[0].Split(' ');
+            if (start.Length < 6) return snapshots;
+
+            string squares = ExpandPlacement(start[0]);
+            bool whiteBegins = start[1] == "w";
+            int halfMoves = int.Parse(start[5]) * 2 + (whiteBegins ? 0 : 1);
+            for (int ply = 1; ply < snapshots.Length; ply++)
+            {
+                string[] change = snapshots[ply].Split(' ');
+                for (int i = 0; i < change[0].Length; i += 2)
+                {
+                    int square = change[0][i] - '0';
+                    squares = squares.Substring(0, square) + change[0].Substring(i + 1, 1) + squares.Substring(square + 1);
+                }
+                snapshots[ply] = ShortenPlacement(squares) + ((ply % 2 == 0) == whiteBegins ? " w " : " b ") +
+                                 change[1] + " " + change[2] + " " + change[3] + " " + (halfMoves + ply) / 2;
+            }
+            return snapshots;
+        }
+
+        /// <summary>
+        /// What <see cref="GetSnapshots"/> needs to get from one FEN to the next: the changed squares,
+        /// each as one character for the square and one for what stands there now, then the castling
+        /// rights, the en passant square and the halfmove clock.
+        /// </summary>
+        private string DescribeChange(string before, string after)
+        {
+            string[] fields = after.Split(' ');
+            string oldSquares = ExpandPlacement(before.Split(' ')[0]);
+            string newSquares = ExpandPlacement(fields[0]);
+            string changed = "";
+            for (int i = 0; i < newSquares.Length; i++)
+            {
+                if (newSquares[i] != oldSquares[i]) changed += ((char)('0' + i)).ToString() + newSquares.Substring(i, 1);
+            }
+            return changed + " " + fields[2] + " " + fields[3] + " " + fields[4];
+        }
+
+        /// <summary>Writes each empty square of a FEN as its own "1", so that every square has a fixed place.</summary>
+        private string ExpandPlacement(string placement)
+        {
+            for (int run = 8; run > 1; run--) placement = placement.Replace(run.ToString(), EightEmptySquares.Substring(8 - run));
+            return placement;
+        }
+
+        private string ShortenPlacement(string placement)
+        {
+            for (int run = 8; run > 1; run--) placement = placement.Replace(EightEmptySquares.Substring(8 - run), run.ToString());
+            return placement;
+        }
+
         private string JoinHistory(string[] values, int count, string separator)
         {
             string result = "";
@@ -2324,55 +2400,11 @@ namespace Emychess
 
         private void TrimLastPgnMove()
         {
-            if (pgnMoveText == "") return;
             string[] tokens = pgnMoveText.Split(' ');
-            int lastSanTokenIndex = -1;
-            int lastSanOrdinal = -1;
-            int sanCount = 0;
-            bool insideComment = false;
-            for (int i = 0; i < tokens.Length; i++)
-            {
-                string value = tokens[i].Trim();
-                if (value == "") continue;
-                if (insideComment)
-                {
-                    if (value.EndsWith("}")) insideComment = false;
-                    continue;
-                }
-                if (value.StartsWith("{"))
-                {
-                    if (!value.EndsWith("}")) insideComment = true;
-                    continue;
-                }
-                if (value.EndsWith(".")) continue;
-                lastSanTokenIndex = i;
-                lastSanOrdinal = sanCount;
-                sanCount++;
-            }
-
-            if (lastSanTokenIndex < 0) return;
-            int removeFrom = lastSanTokenIndex;
-            // A white move begins with its move number; remove that number too.
-            if (lastSanOrdinal % 2 == 0)
-            {
-                for (int i = lastSanTokenIndex - 1; i >= 0; i--)
-                {
-                    if (tokens[i].Trim().EndsWith("."))
-                    {
-                        removeFrom = i;
-                        break;
-                    }
-                }
-            }
-
-            pgnMoveText = "";
-            for (int i = 0; i < removeFrom; i++)
-            {
-                string value = tokens[i].Trim();
-                if (value == "") continue;
-                if (pgnMoveText != "") pgnMoveText += " ";
-                pgnMoveText += value;
-            }
+            int count = tokens.Length - 1;
+            // The number in front of a White move goes with it.
+            if (count > 0 && tokens[count - 1].EndsWith(".")) count--;
+            pgnMoveText = JoinHistory(tokens, count, " ");
         }
 
         private int CountFenSymbol(string fen, string symbol)
@@ -2402,19 +2434,16 @@ namespace Emychess
 
         private string GetClockSnapshot()
         {
-            if (timer == null) return "0,0,1,0";
-            return Mathf.RoundToInt(timer.timeWhite * 1000f) + "," + Mathf.RoundToInt(timer.timeBlack * 1000f) + "," +
-                (timer.isCurrentSideWhite ? "1" : "0") + "," + (timer.isStarted ? "1" : "0");
+            return Mathf.RoundToInt(timer.timeWhite * 10f) + "," + Mathf.RoundToInt(timer.timeBlack * 10f);
         }
 
         private void RestoreClockForUndo(int targetPly)
         {
-            if (timer == null || replayClockHistory == "") return;
+            if (replayClockHistory == "") return;
             string[] clocks = replayClockHistory.Split('|');
             if (targetPly >= clocks.Length) return;
             string[] values = clocks[targetPly].Split(',');
-            if (values.Length >= 4)
-                timer._RestoreClockState(int.Parse(values[0]) / 1000f, int.Parse(values[1]) / 1000f, values[2] == "1", values[3] == "1");
+            timer._RestoreClockState(int.Parse(values[0]) / 10f, int.Parse(values[1]) / 10f, targetPly % 2 == 0);
             replayClockHistory = JoinHistory(clocks, targetPly + 1, "|");
         }
 
@@ -2422,7 +2451,23 @@ namespace Emychess
         private float GetStartingTime(bool white)
         {
             string[] clock = replayClockHistory.Split('|')[0].Split(',');
-            return clock.Length < 2 ? 0f : int.Parse(clock[white ? 0 : 1]) / 1000f;
+            return clock.Length < 2 ? 0f : int.Parse(clock[white ? 0 : 1]) / 10f;
+        }
+
+        /// <summary>The time control as PGN writes it: seconds, "-" for none and "?" if the players differ.</summary>
+        private string GetTimeControl()
+        {
+            if (timer.timeWhite != timer.timeBlack) return "?";
+            if (timer.timeWhite <= 0f) return "-";
+            string increment = timer.incrementSeconds > 0f ? "+" + Mathf.RoundToInt(timer.incrementSeconds) : "";
+            return Mathf.RoundToInt(timer.timeWhite) + increment;
+        }
+
+        /// <summary>Today as PGN writes it, from the clock that all players share.</summary>
+        private string GetDate()
+        {
+            System.DateTime now = Networking.GetNetworkDateTime();
+            return now.Year.ToString("D4") + "." + now.Month.ToString("D2") + "." + now.Day.ToString("D2");
         }
 
         /// <summary>Ends the game and starts a new one with the same players and time control.</summary>
@@ -2544,6 +2589,8 @@ namespace Emychess
             VRCPlayerApi blackPlayer = GetPlayer(false);
             pgnWhiteName = whitePlayer == null ? "White" : whitePlayer.displayName;
             pgnBlackName = blackPlayer == null ? "Black" : blackPlayer.displayName;
+            pgnDate = GetDate();
+            pgnTimeControl = GetTimeControl();
             timer._StartCountDown(true);
             replayFenHistory = board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
             replayClockHistory = GetClockSnapshot();
@@ -2581,51 +2628,71 @@ namespace Emychess
 
         public override void OnPlayerLeft(VRCPlayerApi player)
         {
+            _ReplaceSleepingOwners();
             if (!Networking.IsOwner(gameObject)) return;
 
-            if (!Utilities.IsValid(player))
+            // The leaving player can still be listed at this point, so their seat is found by id.
+            if (Utilities.IsValid(player))
             {
-                if (ClearStalePlayerSlots())
-                {
-                    if (inProgress) EndGameInternal(true);
-                    else
-                    {
-                        _RefreshUI();
-                        RequestSerialization();
-                    }
-                }
+                if (whitePlayerId == player.playerId) whitePlayerId = -1;
+                if (blackPlayerId == player.playerId) blackPlayerId = -1;
+            }
+            FreeAbandonedSeats();
+        }
+
+        /// <summary>
+        /// VRChat does not promise whether the objects of a leaving player change hands before or
+        /// after OnPlayerLeft, so the new owner looks at the seats again.
+        /// </summary>
+        public override void OnOwnershipTransferred(VRCPlayerApi newOwner)
+        {
+            _ReplaceSleepingOwners();
+            if (Networking.IsOwner(gameObject)) FreeAbandonedSeats();
+        }
+
+        public override void OnPlayerSuspendChanged(VRCPlayerApi player)
+        {
+            _ReplaceSleepingOwners();
+        }
+
+        /// <summary>Empties the seats of players who are gone. A game cannot go on without one of them.</summary>
+        private void FreeAbandonedSeats()
+        {
+            if (!ClearStalePlayerSlots()) return;
+            if (inProgress)
+            {
+                EndGameInternal(true);
                 return;
             }
+            _RefreshUI();
+            RequestSerialization();
+        }
 
-            bool wasWhite = isWhiteRegistered && whitePlayerId == player.playerId;
-            bool wasBlack = isBlackRegistered && blackPlayerId == player.playerId;
-            if (!wasWhite && !wasBlack)
-            {
-                if (ClearStalePlayerSlots())
-                {
-                    _RefreshUI();
-                    RequestSerialization();
-                }
-                return;
-            }
+        /// <summary>
+        /// A headset that sleeps or shows another app runs no scripts and answers no events. Without
+        /// this, nobody could sit down at a table it owns and the clock would stand still.
+        /// </summary>
+        public void _ReplaceSleepingOwners()
+        {
+            bool tableSleeps = HasSleepingOwner(gameObject);
+            bool clockSleeps = HasSleepingOwner(timer.gameObject);
+            if (!tableSleeps && !clockSleeps) return;
 
-            if (wasWhite)
+            // Everybody gets here, but only the first player who is awake takes over.
+            VRCPlayerApi[] players = VRCPlayerApi.GetPlayers(new VRCPlayerApi[VRCPlayerApi.GetPlayerCount()]);
+            VRCPlayerApi localPlayer = Networking.LocalPlayer;
+            foreach (VRCPlayerApi player in players)
             {
-                isWhiteRegistered = false;
-                whitePlayerId = -1;
+                if (Utilities.IsValid(player) && !player.isSuspended && player.playerId < localPlayer.playerId) return;
             }
-            if (wasBlack)
-            {
-                isBlackRegistered = false;
-                blackPlayerId = -1;
-            }
+            if (tableSleeps) Networking.SetOwner(localPlayer, gameObject);
+            if (clockSleeps) Networking.SetOwner(localPlayer, timer.gameObject);
+        }
 
-            if (inProgress) EndGameInternal(true);
-            else
-            {
-                _RefreshUI();
-                RequestSerialization();
-            }
+        private bool HasSleepingOwner(GameObject target)
+        {
+            VRCPlayerApi owner = Networking.GetOwner(target);
+            return Utilities.IsValid(owner) && owner.isSuspended;
         }
     }
 }

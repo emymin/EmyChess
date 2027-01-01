@@ -36,6 +36,7 @@ namespace Emychess
         /// </summary>
         [HideInInspector]
         public Piece[] grid;
+        private bool placingPieces;
         /// <summary>
         /// Used to set indicators on the board shader (for legal moves)
         /// </summary>
@@ -240,6 +241,7 @@ namespace Emychess
         public void ReadFENString(string FEN) //TODO read FULL FEN notation and also export FEN from grid
         {
             _ClearBoard();
+            placingPieces = true;
             int x = 0;
             int y = 7;
             string[] substrings = FEN.Split(' ');
@@ -273,10 +275,8 @@ namespace Emychess
                         }
                 }
             }
-            if (substrings.Length > 1 && !currentRules.anarchy)
-            {
-                bool white = substrings[1] == "w" ? true : false;
-            }
+            placingPieces = false;
+            _OnPieceChanged();
         }
 
         /// <summary>
@@ -286,7 +286,43 @@ namespace Emychess
         public bool _ApplyCachedFENLocal(string fen)
         {
             if (fen == null || fen == "") return false;
+            string[] parts = fen.Split(' ');
+            string placement = parts[0];
 
+            // Most of the time the pieces' own updates have moved everything already.
+            _RegenerateGrid();
+            placingPieces = true;
+            bool complete = (GetPiecePlacement() == placement && !HasPiecesOnSameSquare()) || PlacePiecesLocal(placement);
+            Piece[] pieces = GetAllPieces();
+            whiteKing = null;
+            blackKing = null;
+            foreach (Piece piece in pieces)
+            {
+                if (piece.type != "king") continue;
+                if (piece.white) whiteKing = piece; else blackKing = piece;
+            }
+            // Which rooks can still castle depends on where the kings stand.
+            string castling = parts.Length > 2 ? parts[2] : "-";
+            foreach (Piece piece in pieces)
+                piece._ApplyCachedStateLocal(piece.x, piece.y, piece.white, HasMovedInFEN(piece, castling));
+            placingPieces = false;
+            _OnPieceChanged();
+
+            SetEnPassantFromFEN(parts.Length > 3 ? parts[3] : "-");
+            return complete && GetPiecePlacement() == placement;
+        }
+
+        private bool HasPiecesOnSameSquare()
+        {
+            int occupied = 0;
+            foreach (Piece piece in grid)
+                if (piece != null) occupied++;
+            return occupied != GetPieceCount();
+        }
+
+        /// <summary>Takes every piece off the board and sets up a placement, for this player only.</summary>
+        private bool PlacePiecesLocal(string placement)
+        {
             foreach (VRCObjectPool piecePool in piece_pools)
             {
                 if (piecePool == null || piecePool.Pool == null) continue;
@@ -296,13 +332,8 @@ namespace Emychess
                 }
             }
 
-            whiteKing = null;
-            blackKing = null;
-            PawnThatDidADoublePushLastRound = null;
             int x = 0;
             int y = 7;
-            string[] parts = fen.Split(' ');
-            string placement = parts[0];
             foreach (char character in placement)
             {
                 if (character == '/') { x = 0; y--; continue; }
@@ -316,16 +347,8 @@ namespace Emychess
                 if (pieceType == "" || SpawnCachedPieceLocal(x, y, isWhite, pieceType) == null) return false;
                 x++;
             }
-
             _RegenerateGrid();
-            string castling = parts.Length > 2 ? parts[2] : "-";
-            Piece[] activePieces = GetAllPieces();
-            foreach (Piece piece in activePieces)
-                piece._ApplyCachedStateLocal(piece.x, piece.y, piece.white, HasMovedInFEN(piece, castling));
-
-            _RegenerateGrid();
-            SetEnPassantFromFEN(parts.Length > 3 ? parts[3] : "-");
-            return GetPiecePlacement() == placement;
+            return true;
         }
 
         private Piece SpawnCachedPieceLocal(int x, int y, bool isWhite, string pieceType)
@@ -803,6 +826,14 @@ namespace Emychess
         public void _RegenerateGrid()
         {
             grid = GetBoardGrid();
+        }
+
+        /// <summary>Called by a piece that moved or appeared. While the whole board is set up, one call at the end is enough.</summary>
+        public void _OnPieceChanged()
+        {
+            if (placingPieces) return;
+            _RegenerateGrid();
+            chessManager.RefreshPiecePlacerPieceCount();
         }
 
         /// <summary>
