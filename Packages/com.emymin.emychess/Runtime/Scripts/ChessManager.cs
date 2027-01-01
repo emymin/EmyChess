@@ -72,6 +72,11 @@ namespace Emychess
         [UdonSynced][HideInInspector] public string syncedFen = "";
         [UdonSynced][HideInInspector] public string pgnMoveText = "";
         [UdonSynced][HideInInspector] public string pgnResult = "*";
+        /// <summary>
+        /// Server time at which the game on the table began, which tells one game from another.
+        /// 0 while there is none to record: before the start, after an import and in Free Placement.
+        /// </summary>
+        [UdonSynced][HideInInspector] public int gameId;
         [UdonSynced][HideInInspector] public string pgnWhiteName = "";
         [UdonSynced][HideInInspector] public string pgnBlackName = "";
         [UdonSynced][HideInInspector] public int replayPly;
@@ -86,6 +91,8 @@ namespace Emychess
         [HideInInspector] public float boardScale = 1f;
 
         [Header("Player edges: element 0 is White, element 1 is Black")]
+        [Tooltip("Shown while somebody sits there. The Play button takes the middle of the edge until then.")]
+        public GameObject[] namePlates;
         public Text[] seatNames;
         public Text[] seatStatuses;
         public GameObject[] joinButtons;
@@ -135,59 +142,12 @@ namespace Emychess
         [Header("Menu page")]
         public GameObject menuPanel;
         public GameObject undoButton;
-        public Text spectatorViewLabel;
         public Slider boardScaleSlider;
         public Text boardScaleLabel;
-        public Slider spectatorScaleSlider;
-        public Text spectatorScaleLabel;
         [Tooltip("Seconds Resign, Offer draw and Reset must be held before they run.")]
         public float holdDuration = 2f;
 
-        [Header("Local 2D spectator board")]
-        public Image[] spectatorFrontSquares;
-        public Image[] spectatorBackSquares;
-        public Image[] spectatorFrontPieces;
-        public Image[] spectatorBackPieces;
-        public GameObject localSpectatorBoard;
-        public Text spectatorFrontFlipLabel;
-        public Text spectatorBackFlipLabel;
-        public Text spectatorFrontWhiteName;
-        public Text spectatorFrontBlackName;
-        public Text spectatorBackWhiteName;
-        public Text spectatorBackBlackName;
-        public Image spectatorFrontEvalFill;
-        public Image spectatorBackEvalFill;
-        public Text spectatorFrontEvalText;
-        public Text spectatorBackEvalText;
-        public Text[] spectatorFrontFileLabels;
-        public Text[] spectatorFrontRankLabels;
-        public Text[] spectatorBackFileLabels;
-        public Text[] spectatorBackRankLabels;
-        public Sprite spectatorWhitePawn;
-        public Sprite spectatorWhiteKnight;
-        public Sprite spectatorWhiteBishop;
-        public Sprite spectatorWhiteRook;
-        public Sprite spectatorWhiteQueen;
-        public Sprite spectatorWhiteKing;
-        public Sprite spectatorBlackPawn;
-        public Sprite spectatorBlackKnight;
-        public Sprite spectatorBlackBishop;
-        public Sprite spectatorBlackRook;
-        public Sprite spectatorBlackQueen;
-        public Sprite spectatorBlackKing;
-        public Color spectatorLightSquare = new Color(0.933f, 0.933f, 0.824f, 1f);
-        public Color spectatorDarkSquare = new Color(0.463f, 0.588f, 0.337f, 1f);
-        public Color spectatorLightLastMove = new Color(0.965f, 0.902f, 0.420f, 1f);
-        public Color spectatorDarkLastMove = new Color(0.765f, 0.722f, 0.275f, 1f);
-        public float spectatorRefreshInterval = 0.12f;
-        private float nextSpectatorRefreshTime;
-        private int lastSpectatorStateHash;
-        private bool spectatorStateInitialized;
-        private bool spectatorBlackAtBottom;
-        private bool localSpectatorVisible;
         private bool menuVisible;
-        private VRC_Pickup localSpectatorPickup;
-
         [Tooltip("Miniature captured-piece objects. Their names must start with P, N, B, R or Q.")]
         public GameObject[] whiteGraveyardPieces;
         public GameObject[] blackGraveyardPieces;
@@ -213,71 +173,6 @@ namespace Emychess
         public AudioClip offerDrawSfx;
         public AudioClip promotionSfx;
         public AudioClip invalidPgnSfx;
-
-        [Header("Opening SFX Settings")]
-        [UdonSynced]
-        public bool enableOpeningSfx = true;
-
-        [Header("Opening SFX - Open Games")]
-        public AudioClip ruyLopezSfx;
-        public AudioClip italianGameSfx;
-        public AudioClip scotchGameSfx;
-        public AudioClip viennaGameSfx;
-        public AudioClip kingsGambitSfx;
-        public AudioClip petrovsDefenseSfx;
-        public AudioClip philidorDefenseSfx;
-        public AudioClip bishopsOpeningSfx;
-        public AudioClip ponzianiOpeningSfx;
-        public AudioClip danishGambitSfx;
-        public AudioClip evansGambitSfx;
-
-        [Header("Opening SFX - Semi-Open Games")]
-        public AudioClip sicilianDefenseSfx;
-        public AudioClip frenchDefenseSfx;
-        public AudioClip caroKannDefenseSfx;
-        public AudioClip alekhinesDefenseSfx;
-        public AudioClip pircDefenseSfx;
-        public AudioClip modernDefenseSfx;
-        public AudioClip scandinavianDefenseSfx;
-        public AudioClip nimzowitschDefenseSfx;
-
-        [Header("Opening SFX - Closed Games")]
-        public AudioClip queensGambitDeclinedSfx;
-        public AudioClip queensGambitAcceptedSfx;
-        public AudioClip slavDefenseSfx;
-        public AudioClip semiSlavDefenseSfx;
-        public AudioClip londonSystemSfx;
-        public AudioClip colleSystemSfx;
-        public AudioClip blackmarDiemerGambitSfx;
-
-        [Header("Opening SFX - Indian and Semi-Closed")]
-        public AudioClip nimzoIndianDefenseSfx;
-        public AudioClip kingsIndianDefenseSfx;
-        public AudioClip grunfeldDefenseSfx;
-        public AudioClip queensIndianDefenseSfx;
-        public AudioClip bogoIndianDefenseSfx;
-        public AudioClip benoniDefenseSfx;
-        public AudioClip benkoGambitSfx;
-        public AudioClip dutchDefenseSfx;
-        public AudioClip trompowskyAttackSfx;
-
-        [Header("Opening SFX - Flank Openings")]
-        public AudioClip englishOpeningSfx;
-        public AudioClip retiOpeningSfx;
-        public AudioClip birdsOpeningSfx;
-        public AudioClip larsensOpeningSfx;
-        public AudioClip kingsIndianAttackSfx;
-        public AudioClip sokolskyOpeningSfx;
-
-        [Header("Opening SFX - Unorthodox")]
-        public AudioClip grobsAttackSfx;
-        public AudioClip borgDefenseSfx;
-        public AudioClip stGeorgeDefenseSfx;
-        public AudioClip owensDefenseSfx;
-        public AudioClip englundGambitSfx;
-
-        [UdonSynced][HideInInspector] public byte detectedOpeningSfxIndex;
-        private byte lastPlayedOpeningSfxIndex;
 
         private string pendingSan = "";
         [UdonSynced][HideInInspector] public int halfmoveClock;
@@ -309,26 +204,12 @@ namespace Emychess
         private string holdEvent = "";
         private float holdStartedAt;
         private bool heldWhilePlaying;
-        /// <summary>Length of the longest opening listed in <see cref="DetectOpeningSfx"/>.</summary>
-        private const int LongestOpeningPlies = 8;
         private const string BoardScalePlayerDataKey = "EmyChess.BoardScale.v1";
         private const float ReplaySerializationDebounceSeconds = 0.08f;
         private const float RegistrationInitialDelaySeconds = 0.35f;
         private const float RegistrationRetryDelaySeconds = 0.75f;
         private const byte MaximumRegistrationRequestAttempts = 12;
 
-        [Header("Local 2D viewer size")]
-        [Tooltip("Local-only scale for the handheld 2D board. 20% is a readable hand-held default.")]
-        public float localSpectatorScale = 0.2f;
-        [Tooltip("Allows a compact wrist-sized board while keeping its controls usable.")]
-        public float minimumLocalSpectatorScale = 0.08f;
-        public float maximumLocalSpectatorScale = 1.4f;
-        private Vector3 originalLocalSpectatorScale;
-        private bool hasOriginalLocalSpectatorScale;
-
-
-
-        
         public GameOverMessage gameOverMessage;
 
         [Header("Eval Bar")]
@@ -381,7 +262,6 @@ namespace Emychess
             bool gameHasEnded = gameOverMessage != null && gameOverMessage.gameOverState != 0;
             bool localPlayerIsRegistered = isPlayerWhite || isPlayerBlack;
             RefreshTableUI(localPlayer, localPlayerIsRegistered, gameHasEnded, isViewingHistory);
-            UpdateSpectatorPlayerLabels();
 
             anarchyControls_black.SetActive(anarchy && inProgress && !gameHasEnded);
             anarchyControl_white.SetActive(anarchy && inProgress && !gameHasEnded);
@@ -439,8 +319,6 @@ namespace Emychess
             else if (eval < 0) displayValue = eval.ToString();
             else displayValue = "0";
             evalBarText.text = displayValue;
-            if (spectatorFrontEvalText != null) spectatorFrontEvalText.text = displayValue;
-            if (spectatorBackEvalText != null) spectatorBackEvalText.text = displayValue;
         }
 
         private void SetEvalBarTarget(float target)
@@ -472,19 +350,11 @@ namespace Emychess
         private void ApplyEvalBarFill(float amount)
         {
             amount = Mathf.Clamp01(amount);
-            ApplyEvalBarFillToImage(evalBarFill, amount);
-            ApplyEvalBarFillToImage(spectatorFrontEvalFill, amount);
-            ApplyEvalBarFillToImage(spectatorBackEvalFill, amount);
-        }
-
-        private void ApplyEvalBarFillToImage(Image fillImage, float amount)
-        {
-            if (fillImage == null) return;
-            fillImage.fillAmount = amount;
+            evalBarFill.fillAmount = amount;
 
             // White occupies the right side, black the left. Resize the solid
             // white image directly so its rounded parent mask keeps clean edges.
-            RectTransform fillRect = fillImage.rectTransform;
+            RectTransform fillRect = evalBarFill.rectTransform;
             fillRect.anchorMin = new Vector2(1f - amount, 0f);
             fillRect.anchorMax = Vector2.one;
             fillRect.offsetMin = Vector2.zero;
@@ -494,21 +364,6 @@ namespace Emychess
         public void Update()
         {
             UpdateHold();
-
-            if (Time.time >= nextSpectatorRefreshTime)
-            {
-                // Checking a small integer hash is much cheaper than dirtying two
-                // complete world-space canvases on every polling interval.
-                float interval = spectatorRefreshInterval < 0.25f ? 0.25f : spectatorRefreshInterval;
-                nextSpectatorRefreshTime = Time.time + interval;
-                int stateHash = GetSpectatorStateHash();
-                if (!spectatorStateInitialized || stateHash != lastSpectatorStateHash)
-                {
-                    spectatorStateInitialized = true;
-                    lastSpectatorStateHash = stateHash;
-                    RefreshSpectator2DBoard();
-                }
-            }
 
             if (!evalBarAnimating) return;
 
@@ -532,234 +387,6 @@ namespace Emychess
             }
         }
 
-        public void RefreshSpectator2DBoard()
-        {
-            if (board == null || spectatorFrontPieces == null || spectatorBackPieces == null) return;
-
-            int fromIndex = hasLastMove ? lastMoveFrom : -1;
-            int toIndex = hasLastMove ? lastMoveTo : -1;
-            for (int x = 0; x < 8; x++)
-            {
-                for (int y = 0; y < 8; y++)
-                {
-                    int sourceIndex = x * 8 + y;
-                    int displayIndex = spectatorBlackAtBottom ? 63 - sourceIndex : sourceIndex;
-                    bool light = ((x + y) & 1) != 0;
-                    Color squareColor = light ? spectatorLightSquare : spectatorDarkSquare;
-                    if (sourceIndex == fromIndex || sourceIndex == toIndex)
-                        squareColor = light ? spectatorLightLastMove : spectatorDarkLastMove;
-
-                    SetSpectatorSquareColor(spectatorFrontSquares, displayIndex, squareColor);
-                    SetSpectatorSquareColor(spectatorBackSquares, displayIndex, squareColor);
-                    Piece piece = board.GetPiece(x, y);
-                    Sprite pieceSprite = piece == null ? null : GetSpectatorPieceSprite(piece);
-                    SetSpectatorPiece(spectatorFrontPieces, displayIndex, pieceSprite);
-                    SetSpectatorPiece(spectatorBackPieces, displayIndex, pieceSprite);
-                }
-            }
-            UpdateSpectatorPlayerLabels();
-            UpdateSpectatorControlLabels();
-        }
-
-        private void UpdateSpectatorPlayerLabels()
-        {
-            VRCPlayerApi whitePlayer = GetPlayer(true);
-            VRCPlayerApi blackPlayer = GetPlayer(false);
-            string whiteName = whitePlayer == null ? "White" : "White  " + whitePlayer.displayName;
-            string blackName = blackPlayer == null ? "Black" : "Black  " + blackPlayer.displayName;
-            if (spectatorFrontWhiteName != null) spectatorFrontWhiteName.text = whiteName;
-            if (spectatorFrontBlackName != null) spectatorFrontBlackName.text = blackName;
-            if (spectatorBackWhiteName != null) spectatorBackWhiteName.text = whiteName;
-            if (spectatorBackBlackName != null) spectatorBackBlackName.text = blackName;
-            PositionSpectatorNames(spectatorFrontWhiteName, spectatorFrontBlackName);
-            PositionSpectatorNames(spectatorBackWhiteName, spectatorBackBlackName);
-            UpdateSpectatorCoordinates(spectatorFrontFileLabels, spectatorFrontRankLabels);
-            UpdateSpectatorCoordinates(spectatorBackFileLabels, spectatorBackRankLabels);
-        }
-
-        private void PositionSpectatorNames(Text whiteName, Text blackName)
-        {
-            if (whiteName != null) whiteName.rectTransform.anchoredPosition = new Vector2(-245f, spectatorBlackAtBottom ? 424f : -424f);
-            if (blackName != null) blackName.rectTransform.anchoredPosition = new Vector2(-245f, spectatorBlackAtBottom ? -424f : 424f);
-        }
-
-        private void UpdateSpectatorCoordinates(Text[] files, Text[] ranks)
-        {
-            for (int i = 0; i < 8; i++)
-            {
-                if (files != null && i < files.Length && files[i] != null)
-                    files[i].text = "abcdefgh".Substring(spectatorBlackAtBottom ? 7 - i : i, 1);
-                if (ranks != null && i < ranks.Length && ranks[i] != null)
-                    ranks[i].text = spectatorBlackAtBottom ? (i + 1).ToString() : (8 - i).ToString();
-            }
-        }
-
-        public void _ToggleSpectatorOrientation()
-        {
-            spectatorBlackAtBottom = !spectatorBlackAtBottom;
-            spectatorStateInitialized = false;
-            RefreshSpectator2DBoard();
-        }
-
-        public void _ToggleLocal2DView()
-        {
-            if (localSpectatorBoard == null) return;
-            localSpectatorVisible = !localSpectatorVisible;
-            localSpectatorBoard.SetActive(localSpectatorVisible);
-            if (localSpectatorVisible)
-            {
-                ApplyLocalSpectatorScale();
-                _EnableLocal2DGrab();
-                ConfigureLocalSpectatorPassThrough();
-                SendCustomEventDelayedFrames(nameof(_RefreshLocalSpectatorPassThrough), 1);
-                SendCustomEventDelayedFrames(nameof(_RefreshLocalSpectatorPassThrough), 10);
-            }
-            UpdateSpectatorControlLabels();
-            _RefreshUI();
-        }
-
-        public void _DisableLocal2DGrab()
-        {
-            CacheLocalSpectatorPickup();
-            if (localSpectatorPickup != null) localSpectatorPickup.pickupable = false;
-        }
-
-        public void _EnableLocal2DGrab()
-        {
-            CacheLocalSpectatorPickup();
-            if (localSpectatorPickup != null) localSpectatorPickup.pickupable = true;
-        }
-
-        private void CacheLocalSpectatorPickup()
-        {
-            if (localSpectatorPickup != null || localSpectatorBoard == null) return;
-            localSpectatorPickup = (VRC_Pickup)localSpectatorBoard.GetComponent(typeof(VRC_Pickup));
-        }
-
-        private void CacheOriginalLocalSpectatorScale()
-        {
-            if (hasOriginalLocalSpectatorScale || localSpectatorBoard == null) return;
-            originalLocalSpectatorScale = localSpectatorBoard.transform.localScale;
-            hasOriginalLocalSpectatorScale = true;
-        }
-
-        private void ApplyLocalSpectatorScale()
-        {
-            CacheOriginalLocalSpectatorScale();
-            if (!hasOriginalLocalSpectatorScale) return;
-            localSpectatorScale = Mathf.Clamp(localSpectatorScale,
-                minimumLocalSpectatorScale, maximumLocalSpectatorScale);
-            localSpectatorBoard.transform.localScale = originalLocalSpectatorScale * localSpectatorScale;
-        }
-
-        public void SetLocalSpectatorScale(float scale)
-        {
-            localSpectatorScale = Mathf.Clamp(scale, minimumLocalSpectatorScale, maximumLocalSpectatorScale);
-            ApplyLocalSpectatorScale();
-        }
-
-        public void _RefreshLocalSpectatorPassThrough()
-        {
-            if (!localSpectatorVisible || localSpectatorBoard == null) return;
-            ConfigureLocalSpectatorPassThrough();
-        }
-
-        private void UpdateSpectatorControlLabels()
-        {
-            string flipLabel = spectatorBlackAtBottom ? "Black at bottom" : "White at bottom";
-            if (spectatorFrontFlipLabel != null) spectatorFrontFlipLabel.text = flipLabel;
-            if (spectatorBackFlipLabel != null) spectatorBackFlipLabel.text = flipLabel;
-            spectatorViewLabel.text = localSpectatorVisible ? "Close 2D View" : "2D View";
-        }
-
-        private void ConfigureLocalSpectatorPassThrough()
-        {
-            if (localSpectatorBoard == null) return;
-            Collider[] viewerColliders = localSpectatorBoard.GetComponentsInChildren<Collider>(true);
-            Collider[] tableColliders = transform.root.GetComponentsInChildren<Collider>(true);
-            for (int viewerIndex = 0; viewerIndex < viewerColliders.Length; viewerIndex++)
-            {
-                Collider viewerCollider = viewerColliders[viewerIndex];
-                if (viewerCollider == null) continue;
-                viewerCollider.isTrigger = true;
-                for (int tableIndex = 0; tableIndex < tableColliders.Length; tableIndex++)
-                {
-                    Collider tableCollider = tableColliders[tableIndex];
-                    if (tableCollider == null || tableCollider == viewerCollider) continue;
-                    if (tableCollider.transform.IsChildOf(localSpectatorBoard.transform)) continue;
-                    Physics.IgnoreCollision(viewerCollider, tableCollider, true);
-                }
-            }
-        }
-
-        private int GetSpectatorStateHash()
-        {
-            if (board == null || spectatorFrontPieces == null || spectatorBackPieces == null) return 0;
-            int hash = hasLastMove ? 17 + lastMoveFrom * 67 + lastMoveTo * 131 : 1;
-            hash = hash * 31 + (spectatorBlackAtBottom ? 1 : 0);
-            for (int x = 0; x < 8; x++)
-            {
-                for (int y = 0; y < 8; y++)
-                {
-                    Piece piece = board.GetPiece(x, y);
-                    int pieceCode = 0;
-                    if (piece != null)
-                    {
-                        pieceCode = piece.white ? 16 : 32;
-                        if (piece.type == "pawn") pieceCode += 1;
-                        else if (piece.type == "knight") pieceCode += 2;
-                        else if (piece.type == "bishop") pieceCode += 3;
-                        else if (piece.type == "rook") pieceCode += 4;
-                        else if (piece.type == "queen") pieceCode += 5;
-                        else if (piece.type == "king") pieceCode += 6;
-                    }
-                    hash = hash * 31 + pieceCode;
-                }
-            }
-            return hash;
-        }
-
-        private void SetSpectatorSquareColor(Image[] squares, int index, Color color)
-        {
-            if (squares == null || index < 0 || index >= squares.Length) return;
-            Image square = squares[index];
-            if (square != null && square.color != color) square.color = color;
-        }
-
-        private void SetSpectatorPiece(Image[] images, int index, Sprite sprite)
-        {
-            if (images == null || index < 0 || index >= images.Length) return;
-            Image image = images[index];
-            if (image == null) return;
-            if (image.sprite != sprite) image.sprite = sprite;
-            bool shouldEnable = sprite != null;
-            if (image.enabled != shouldEnable) image.enabled = shouldEnable;
-        }
-
-        private Sprite GetSpectatorPieceSprite(Piece piece)
-        {
-            if (piece.white)
-            {
-                if (piece.type == "pawn") return spectatorWhitePawn;
-                if (piece.type == "knight") return spectatorWhiteKnight;
-                if (piece.type == "bishop") return spectatorWhiteBishop;
-                if (piece.type == "rook") return spectatorWhiteRook;
-                if (piece.type == "queen") return spectatorWhiteQueen;
-                if (piece.type == "king") return spectatorWhiteKing;
-            }
-            else
-            {
-                if (piece.type == "pawn") return spectatorBlackPawn;
-                if (piece.type == "knight") return spectatorBlackKnight;
-                if (piece.type == "bishop") return spectatorBlackBishop;
-                if (piece.type == "rook") return spectatorBlackRook;
-                if (piece.type == "queen") return spectatorBlackQueen;
-                if (piece.type == "king") return spectatorBlackKing;
-            }
-            return null;
-        }
-
-        /// <summary>Relative piece value, used for the score and the evaluation bar.</summary>
         public int GetPieceValue(string type)
         {
             if (type == "pawn") return 1;
@@ -841,6 +468,7 @@ namespace Emychess
                 bool mine = player != null && player == localPlayer;
                 bool drawOfferedToMe = mine && canAct && drawOfferSide == (white ? 2 : 1);
 
+                namePlates[seat].SetActive(player != null);
                 seatNames[seat].text = player == null ? "" : player.displayName;
                 seatStatuses[seat].text = GetSeatStatus(white, mine, bothSeated, gameHasEnded, isViewingHistory);
                 joinButtons[seat].SetActive(player == null && !inProgress);
@@ -872,7 +500,6 @@ namespace Emychess
             undoButton.SetActive(localIsSeated && inProgress && replayPlyCount > 0 && replayPly == replayPlyCount);
             boardScaleLabel.text = "Board size " + Mathf.RoundToInt(boardScale * 100f) + "%";
             boardScaleSlider.interactable = localIsSeated || !inProgress;
-            spectatorScaleLabel.text = "2D board size " + Mathf.RoundToInt(localSpectatorScale * 100f) + "%";
             timer._SetStartingTimes(inProgress ? GetStartingTime(true) : 0f, inProgress ? GetStartingTime(false) : 0f);
         }
 
@@ -1004,9 +631,6 @@ namespace Emychess
         public void Start()
         {
             replayModeVisible = false;
-            localSpectatorVisible = false;
-            if (localSpectatorBoard != null) localSpectatorBoard.SetActive(false);
-            UpdateSpectatorControlLabels();
             CacheOriginalBoardScale();
             if (boardScale <= 0f) boardScale = 1f;
             ApplyBoardScale();
@@ -1031,7 +655,6 @@ namespace Emychess
         public override void OnDeserialization()
         {
             board.CancelDesktopMoveSelection();
-            _PlayDetectedOpeningSfx();
 
             // Replay is represented by one authoritative manager FEN. Applying it
             // immediately avoids showing every older per-piece packet while the
@@ -1152,9 +775,7 @@ namespace Emychess
                     return false;
             }
             appliedBoardRevision = boardRevision;
-            spectatorStateInitialized = false;
             board._RefreshPositionIndicators();
-            RefreshSpectator2DBoard();
             return true;
         }
 
@@ -1222,9 +843,6 @@ namespace Emychess
             boardScaleSlider.minValue = minimumBoardScale;
             boardScaleSlider.maxValue = maximumBoardScale;
             boardScaleSlider.SetValueWithoutNotify(boardScale);
-            spectatorScaleSlider.minValue = minimumLocalSpectatorScale;
-            spectatorScaleSlider.maxValue = maximumLocalSpectatorScale;
-            spectatorScaleSlider.SetValueWithoutNotify(localSpectatorScale);
         }
 
         private void CacheOriginalBoardScale()
@@ -1279,12 +897,6 @@ namespace Emychess
             SetBoardScale(boardScaleSlider.value);
             _RefreshUI();
         }
-        [PublicAPI] public void _OnSpectatorScaleSliderChanged()
-        {
-            SetLocalSpectatorScale(spectatorScaleSlider.value);
-            _RefreshUI();
-        }
-
         public override void OnPlayerJoined(VRCPlayerApi player)
         {
             if (Networking.IsOwner(gameObject))
@@ -1749,14 +1361,25 @@ namespace Emychess
             return output;
         }
 
-        public string ExportPGN()
+        public string ExportPGN() { return BuildPgn(pgnMoveText); }
+
+        /// <summary>The PGN without the clock notes, which make up most of its length.</summary>
+        public string ExportPgnWithoutClocks()
+        {
+            string[] notes = pgnMoveText.Split('{');
+            string moves = notes[0];
+            for (int i = 1; i < notes.Length; i++) moves += notes[i].Substring(notes[i].IndexOf('}') + 1);
+            return BuildPgn(moves);
+        }
+
+        private string BuildPgn(string moveText)
         {
             string result = GetPgnResult();
             VRCPlayerApi whitePlayer = GetPlayer(true);
             VRCPlayerApi blackPlayer = GetPlayer(false);
             string whiteName = whitePlayer == null ? (pgnWhiteName == "" ? "White" : pgnWhiteName) : whitePlayer.displayName;
             string blackName = blackPlayer == null ? (pgnBlackName == "" ? "Black" : pgnBlackName) : blackPlayer.displayName;
-            string moves = pgnMoveText.Trim();
+            string moves = moveText.Trim();
             string movetext = WrapPgnMovetext(moves == "" ? result : moves + " " + result);
             // Only a game that began from a shuffled first rank needs to state its start.
             string startFen = replayFenHistory.Split('|')[0];
@@ -2010,6 +1633,7 @@ namespace Emychess
             pendingSan = "";
             pgnMoveText = "";
             pgnResult = "*";
+            gameId = 0;
             pgnWhiteName = "";
             pgnBlackName = "";
             replayPly = 0;
@@ -2399,157 +2023,6 @@ namespace Emychess
             _RefreshUI();
         }
 
-        private string GetOpeningSequence()
-        {
-            string sequence = "";
-            // Clock notes such as { [%clk 0:05:00] } are not part of the opening.
-            string[] tokens = CleanPgnMovetext(pgnMoveText).Split(' ');
-            foreach (string rawToken in tokens)
-            {
-                string token = rawToken.Trim();
-                if (token == "" || token.Contains(".")) continue;
-                token = CanonicalSan(token).Replace("+", "").Replace("#", "");
-                if (token != "") sequence += (sequence == "" ? "" : " ") + token;
-            }
-            return sequence;
-        }
-
-        private bool MatchOpening(string sequence, string pattern, byte index, string openingName)
-        {
-            if (sequence != pattern) return false;
-            detectedOpeningSfxIndex = index;
-            SetLogText("Opening detected: " + openingName);
-            RequestSerialization();
-            _PlayDetectedOpeningSfx();
-            return true;
-        }
-
-        private void DetectOpeningSfx()
-        {
-            if (!enableOpeningSfx || importingPgn || anarchy || chess960 || pgnMoveText == "") return;
-            if (replayPlyCount >= LongestOpeningPlies) return; // counts the plies before this move
-            string s = GetOpeningSequence();
-
-            if (MatchOpening(s, "e4 e5 Nf3 Nc6 Bb5", 1, "Ruy Lopez")) return;
-            if (MatchOpening(s, "e4 e5 Nf3 Nc6 Bc4", 2, "Italian Game")) return;
-            if (MatchOpening(s, "e4 e5 Nf3 Nc6 d4", 3, "Scotch Game")) return;
-            if (MatchOpening(s, "e4 e5 Nc3 Nf6 f4", 4, "Vienna Gambit")) return;
-            if (MatchOpening(s, "e4 e5 f4", 5, "King's Gambit")) return;
-            if (MatchOpening(s, "e4 e5 Nf3 Nf6 Nxe5", 6, "Petrov's Defense")) return;
-            if (MatchOpening(s, "e4 e5 Nf3 d6 d4", 7, "Philidor Defense")) return;
-            if (MatchOpening(s, "e4 e5 Bc4 Nf6 d3", 8, "Bishop's Opening")) return;
-            if (MatchOpening(s, "e4 e5 Nf3 Nc6 c3", 9, "Ponziani Opening")) return;
-            if (MatchOpening(s, "e4 e5 d4 exd4 c3", 10, "Danish Gambit")) return;
-            if (MatchOpening(s, "e4 e5 Nf3 Nc6 Bc4 Bc5 b4", 11, "Evans Gambit")) return;
-
-            if (MatchOpening(s, "e4 c5 Nf3 d6 d4", 12, "Sicilian Defense") ||
-                MatchOpening(s, "e4 c5 Nf3 Nc6 d4", 12, "Sicilian Defense")) return;
-            if (MatchOpening(s, "e4 e6 d4 d5 Nc3", 13, "French Defense") ||
-                MatchOpening(s, "e4 e6 d4 d5 e5", 13, "French Defense")) return;
-            if (MatchOpening(s, "e4 c6 d4 d5 Nc3", 14, "Caro-Kann Defense")) return;
-            if (MatchOpening(s, "e4 Nf6 e5 Nd5 d4", 15, "Alekhine's Defense")) return;
-            if (MatchOpening(s, "e4 d6 d4 Nf6 Nc3", 16, "Pirc Defense")) return;
-            if (MatchOpening(s, "e4 g6 d4 Bg7 Nc3", 17, "Modern Defense")) return;
-            if (MatchOpening(s, "e4 d5 exd5 Qxd5 Nc3", 18, "Scandinavian Defense")) return;
-            if (MatchOpening(s, "e4 Nc6 d4 d5 e5", 19, "Nimzowitsch Defense")) return;
-
-            if (MatchOpening(s, "d4 d5 c4 e6", 20, "Queen's Gambit Declined")) return;
-            if (MatchOpening(s, "d4 d5 c4 dxc4", 21, "Queen's Gambit Accepted")) return;
-            if (MatchOpening(s, "d4 d5 c4 c6 Nf3", 22, "Slav Defense")) return;
-            if (MatchOpening(s, "d4 d5 c4 c6 Nf3 Nf6 Nc3 e6", 23, "Semi-Slav Defense")) return;
-            if (MatchOpening(s, "d4 d5 Bf4 Nf6 e3", 24, "London System")) return;
-            if (MatchOpening(s, "d4 d5 Nf3 Nf6 e3", 25, "Colle System")) return;
-            if (MatchOpening(s, "d4 d5 e4 dxe4 Nc3", 26, "Blackmar-Diemer Gambit")) return;
-
-            if (MatchOpening(s, "d4 Nf6 c4 e6 Nc3 Bb4", 27, "Nimzo-Indian Defense")) return;
-            if (MatchOpening(s, "d4 Nf6 c4 g6 Nc3 Bg7", 28, "King's Indian Defense")) return;
-            if (MatchOpening(s, "d4 Nf6 c4 g6 Nc3 d5", 29, "Grunfeld Defense")) return;
-            if (MatchOpening(s, "d4 Nf6 c4 e6 Nf3 b6", 30, "Queen's Indian Defense")) return;
-            if (MatchOpening(s, "d4 Nf6 c4 e6 Nf3 Bb4", 31, "Bogo-Indian Defense")) return;
-            if (MatchOpening(s, "d4 Nf6 c4 c5 d5", 32, "Benoni Defense")) return;
-            if (MatchOpening(s, "d4 Nf6 c4 c5 d5 b5", 33, "Benko Gambit")) return;
-            if (MatchOpening(s, "d4 f5 c4 Nf6 g3", 34, "Dutch Defense")) return;
-            if (MatchOpening(s, "d4 Nf6 Bg5 Ne4 Bf4", 35, "Trompowsky Attack")) return;
-
-            if (MatchOpening(s, "c4 e5 Nc3 Nf6 Nf3", 36, "English Opening") ||
-                MatchOpening(s, "c4 c5 Nc3 Nf6 Nf3", 36, "English Opening")) return;
-            if (MatchOpening(s, "Nf3 d5 c4 d4 g3", 37, "Reti Opening") ||
-                MatchOpening(s, "Nf3 d5 c4 d4 b4", 37, "Reti Opening")) return;
-            if (MatchOpening(s, "f4 d5 Nf3 Nf6 e3", 38, "Bird's Opening")) return;
-            if (MatchOpening(s, "b3 e5 Bb2 Nc6 e3", 39, "Larsen's Opening")) return;
-            if (MatchOpening(s, "Nf3 d5 g3 Nf6 Bg2", 40, "King's Indian Attack")) return;
-            if (MatchOpening(s, "b4 e5 Bb2 f6 e4", 41, "Sokolsky Opening")) return;
-
-            if (MatchOpening(s, "g4 d5 Bg2 c6 h3", 42, "Grob's Attack")) return;
-            if (MatchOpening(s, "e4 g5 d4 Bg7 Nc3", 43, "Borg Defense")) return;
-            if (MatchOpening(s, "e4 a6 d4 b5 Nf3", 44, "St. George Defense")) return;
-            if (MatchOpening(s, "e4 b6 d4 Bb7 Bd3", 45, "Owens Defense")) return;
-            MatchOpening(s, "d4 e5", 46, "Englund Gambit");
-        }
-
-        private AudioClip GetDetectedOpeningClip()
-        {
-            if (detectedOpeningSfxIndex == 1) return ruyLopezSfx;
-            if (detectedOpeningSfxIndex == 2) return italianGameSfx;
-            if (detectedOpeningSfxIndex == 3) return scotchGameSfx;
-            if (detectedOpeningSfxIndex == 4) return viennaGameSfx;
-            if (detectedOpeningSfxIndex == 5) return kingsGambitSfx;
-            if (detectedOpeningSfxIndex == 6) return petrovsDefenseSfx;
-            if (detectedOpeningSfxIndex == 7) return philidorDefenseSfx;
-            if (detectedOpeningSfxIndex == 8) return bishopsOpeningSfx;
-            if (detectedOpeningSfxIndex == 9) return ponzianiOpeningSfx;
-            if (detectedOpeningSfxIndex == 10) return danishGambitSfx;
-            if (detectedOpeningSfxIndex == 11) return evansGambitSfx;
-            if (detectedOpeningSfxIndex == 12) return sicilianDefenseSfx;
-            if (detectedOpeningSfxIndex == 13) return frenchDefenseSfx;
-            if (detectedOpeningSfxIndex == 14) return caroKannDefenseSfx;
-            if (detectedOpeningSfxIndex == 15) return alekhinesDefenseSfx;
-            if (detectedOpeningSfxIndex == 16) return pircDefenseSfx;
-            if (detectedOpeningSfxIndex == 17) return modernDefenseSfx;
-            if (detectedOpeningSfxIndex == 18) return scandinavianDefenseSfx;
-            if (detectedOpeningSfxIndex == 19) return nimzowitschDefenseSfx;
-            if (detectedOpeningSfxIndex == 20) return queensGambitDeclinedSfx;
-            if (detectedOpeningSfxIndex == 21) return queensGambitAcceptedSfx;
-            if (detectedOpeningSfxIndex == 22) return slavDefenseSfx;
-            if (detectedOpeningSfxIndex == 23) return semiSlavDefenseSfx;
-            if (detectedOpeningSfxIndex == 24) return londonSystemSfx;
-            if (detectedOpeningSfxIndex == 25) return colleSystemSfx;
-            if (detectedOpeningSfxIndex == 26) return blackmarDiemerGambitSfx;
-            if (detectedOpeningSfxIndex == 27) return nimzoIndianDefenseSfx;
-            if (detectedOpeningSfxIndex == 28) return kingsIndianDefenseSfx;
-            if (detectedOpeningSfxIndex == 29) return grunfeldDefenseSfx;
-            if (detectedOpeningSfxIndex == 30) return queensIndianDefenseSfx;
-            if (detectedOpeningSfxIndex == 31) return bogoIndianDefenseSfx;
-            if (detectedOpeningSfxIndex == 32) return benoniDefenseSfx;
-            if (detectedOpeningSfxIndex == 33) return benkoGambitSfx;
-            if (detectedOpeningSfxIndex == 34) return dutchDefenseSfx;
-            if (detectedOpeningSfxIndex == 35) return trompowskyAttackSfx;
-            if (detectedOpeningSfxIndex == 36) return englishOpeningSfx;
-            if (detectedOpeningSfxIndex == 37) return retiOpeningSfx;
-            if (detectedOpeningSfxIndex == 38) return birdsOpeningSfx;
-            if (detectedOpeningSfxIndex == 39) return larsensOpeningSfx;
-            if (detectedOpeningSfxIndex == 40) return kingsIndianAttackSfx;
-            if (detectedOpeningSfxIndex == 41) return sokolskyOpeningSfx;
-            if (detectedOpeningSfxIndex == 42) return grobsAttackSfx;
-            if (detectedOpeningSfxIndex == 43) return borgDefenseSfx;
-            if (detectedOpeningSfxIndex == 44) return stGeorgeDefenseSfx;
-            if (detectedOpeningSfxIndex == 45) return owensDefenseSfx;
-            if (detectedOpeningSfxIndex == 46) return englundGambitSfx;
-            return null;
-        }
-
-        [PublicAPI] public void _PlayDetectedOpeningSfx()
-        {
-            if (detectedOpeningSfxIndex == 0)
-            {
-                lastPlayedOpeningSfxIndex = 0;
-                return;
-            }
-            if (!enableOpeningSfx || detectedOpeningSfxIndex == lastPlayedOpeningSfxIndex) return;
-            lastPlayedOpeningSfxIndex = detectedOpeningSfxIndex;
-            PlaySfx(GetDetectedOpeningClip());
-        }
-
         public void PlayGameStartSfx() { PlaySfx(gameStartSfx); }
         public void PlayCheckSfx() { PlaySfx(checkSfx); }
         public void PlayWinSfx() { PlaySfx(winSfx); }
@@ -2636,7 +2109,6 @@ namespace Emychess
             }
 
             CommitPendingMove(checkedKing, checkmate);
-            DetectOpeningSfx();
             if (checkedKing && !checkmate) SendCustomNetworkEvent(NetworkEventTarget.All, nameof(PlayCheckSfx));
 
             // Catat posisi untuk replay di tengah pertandingan
@@ -3005,8 +2477,6 @@ namespace Emychess
             currentSide=true;
             ResetGameRecord();
             board._ResetBoard();
-            detectedOpeningSfxIndex = 0;
-            lastPlayedOpeningSfxIndex = 0;
             board._RegenerateGrid();
             replayFenHistory = board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
             gameOverMessage._Reset();
@@ -3069,6 +2539,7 @@ namespace Emychess
             }
 
             inProgress = true;
+            gameId = anarchy ? 0 : Networking.GetServerTimeInMilliseconds();
             VRCPlayerApi whitePlayer = GetPlayer(true);
             VRCPlayerApi blackPlayer = GetPlayer(false);
             pgnWhiteName = whitePlayer == null ? "White" : whitePlayer.displayName;

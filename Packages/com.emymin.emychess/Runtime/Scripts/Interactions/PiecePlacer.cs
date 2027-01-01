@@ -11,6 +11,7 @@ namespace Emychess.Interactions
 {
     /// <summary>
     /// Behaviour that lets registered users spawn pieces in Free Placement mode.
+    /// In VR the spare piece is grabbed and dropped on a square; on desktop it is clicked, then the square is clicked.
     /// </summary>
     public class PiecePlacer : UdonSharpBehaviour
     {
@@ -39,7 +40,9 @@ namespace Emychess.Interactions
         public void SetEnabled(bool enabled)
         {
             if (pickup == null) { pickup = (VRC_Pickup)GetComponent(typeof(VRC_Pickup)); }
-            pickup.pickupable = enabled;
+            bool desktop = Networking.LocalPlayer != null && !Networking.LocalPlayer.IsUserInVR();
+            pickup.pickupable = enabled && !desktop;
+            DisableInteractive = !enabled || !desktop;
             if (pieceMeshParent != null) pieceMeshParent.gameObject.SetActive(enabled);
         }
         [PublicAPI] public void _NextType()
@@ -71,6 +74,10 @@ namespace Emychess.Interactions
             availableText.text = "Available " + currentType + "s";
             pieceCount.text = board.GetPiecesAvailableCount(currentType).ToString();
         }
+        public override void Interact()
+        {
+            board.SelectDesktopPlacer(this);
+        }
         public override void OnDrop()
         {
             Vector3 pos = board.pieces_parent.InverseTransformPoint(transform.position); //TODO board should have methods to get coordinates from position and vice versa, also for Piece placement
@@ -79,16 +86,15 @@ namespace Emychess.Interactions
             // toward zero and shifted every negative board coordinate by one.
             int x = Mathf.RoundToInt(-pos.x - .5f);
             int y = Mathf.RoundToInt(-pos.z - .5f);
-            if (board.currentRules.anarchy && (board.GetPiecesAvailableCount(currentType)>0) )
+            transform.localPosition = Vector3.zero;
+            transform.localRotation = Quaternion.identity;
+            Place(x, y);
+        }
+        /// <summary>Puts a new piece of the chosen type on a square, replacing the piece that stands there.</summary>
+        public void Place(int x, int y)
+        {
+            if (board.currentRules.anarchy && board.GetPiecesAvailableCount(currentType) > 0 && board.isValidCoordinate(x, y))
             {
-                if (!board.isValidCoordinate(x, y))
-                {
-                    transform.localPosition = Vector3.zero;
-                    transform.localRotation = Quaternion.identity;
-                    _Refresh();
-                    return;
-                }
-
                 Piece captured = board.GetPiece(x, y);
                 Piece spawned = board._SpawnPiece(x, y, white, currentType);
                 if (spawned != null)
@@ -100,8 +106,6 @@ namespace Emychess.Interactions
                     spawned.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, nameof(spawned.PieceMovedAudio));
                 }
             }
-            transform.localPosition = Vector3.zero;
-            transform.localRotation = Quaternion.identity;
             _Refresh();
         }
         public void OnEnable()

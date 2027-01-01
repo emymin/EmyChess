@@ -67,6 +67,7 @@ namespace Emychess
         [HideInInspector]
         public Interactions.LegalMoveTarget[] legalMoveTargets;
         private Piece selectedDesktopPiece;
+        private Interactions.PiecePlacer selectedDesktopPlacer;
         
         /// <summary>
         /// Get VRC Object pool that contains pieces of a specific type, to spawn/recall pieces
@@ -635,7 +636,8 @@ namespace Emychess
         }
 
         /// <summary>
-        /// Shows every square as a desktop destination in Free Placement.
+        /// Shows every square as a desktop destination in Free Placement, for a
+        /// piece on the board or, without one, for a new piece.
         /// Occupied squares use the piece itself as the click target so placing
         /// onto that square performs the same capture as the original VR flow.
         /// </summary>
@@ -643,7 +645,7 @@ namespace Emychess
         {
             VRCPlayerApi localPlayer = Networking.LocalPlayer;
             if (localPlayer == null || localPlayer.IsUserInVR() ||
-                !currentRules.anarchy || piece == null) return;
+                !currentRules.anarchy) return;
             if (legalMoveTargets == null || legalMoveTargets.Length < 64) return;
 
             HideDesktopMoveTargets();
@@ -675,6 +677,18 @@ namespace Emychess
             piece.PiecePicked();
         }
 
+        /// <summary>Selects the spare piece beside the board: the next clicked square gets a new piece. Clicking it again lets go of it.</summary>
+        public void SelectDesktopPlacer(Interactions.PiecePlacer placer)
+        {
+            bool letGo = selectedDesktopPlacer == placer;
+            _RefreshPositionIndicators();
+            CancelDesktopMoveSelection();
+            if (letGo) return;
+
+            ShowDesktopFreePlacementTargets(null);
+            selectedDesktopPlacer = placer;
+        }
+
         /// <summary>
         /// Moves onto a highlighted occupied square when its piece receives a
         /// desktop Interact event. In Standard this is a legal enemy capture;
@@ -683,7 +697,7 @@ namespace Emychess
         /// </summary>
         public bool TryDesktopCapture(Piece capturedPiece)
         {
-            if (capturedPiece == null || selectedDesktopPiece == null ||
+            if (capturedPiece == null || (selectedDesktopPiece == null && selectedDesktopPlacer == null) ||
                 !capturedPiece.IsDesktopCaptureTarget()) return false;
 
             TryDesktopMove(capturedPiece.x, capturedPiece.y);
@@ -697,6 +711,13 @@ namespace Emychess
                 (!chessManager.inProgress || chessManager.IsGameFinished())))
             {
                 CancelDesktopMoveSelection();
+                return;
+            }
+            if (selectedDesktopPlacer != null)
+            {
+                Interactions.PiecePlacer placer = selectedDesktopPlacer;
+                CancelDesktopMoveSelection();
+                placer.Place(x, y);
                 return;
             }
             if (selectedDesktopPiece == null || !isValidCoordinate(x, y)) return;
@@ -718,6 +739,7 @@ namespace Emychess
 
         private void HideDesktopMoveTargets()
         {
+            selectedDesktopPlacer = null;
             if (legalMoveTargets != null)
             {
                 foreach (Interactions.LegalMoveTarget target in legalMoveTargets)
@@ -942,7 +964,6 @@ namespace Emychess
 
         public void Start()
         {
-            ConfigureDesktopMoveTargetColliders();
             _ClearIndicators();
             _RegenerateGrid();
             if (Networking.IsMaster)
@@ -950,20 +971,6 @@ namespace Emychess
                 //ResetBoard();
             }
         }
-
-        private void ConfigureDesktopMoveTargetColliders()
-        {
-            if (legalMoveTargets == null) return;
-            foreach (Interactions.LegalMoveTarget target in legalMoveTargets)
-            {
-                if (target == null) continue;
-                BoxCollider collider = (BoxCollider)target.GetComponent(typeof(BoxCollider));
-                if (collider == null) continue;
-                collider.center = new Vector3(0f, 0.04f, 0f);
-                collider.size = new Vector3(0.96f, 0.08f, 0.96f);
-            }
-        }
-
 
     }
 
