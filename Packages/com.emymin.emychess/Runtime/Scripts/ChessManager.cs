@@ -96,9 +96,6 @@ namespace Emychess
         public GameObject[] resignButtons;
         public RectTransform[] resignFills;
         public GameObject[] rematchButtons;
-        [Tooltip("Reset before and after a game, in the place of Resign.")]
-        public GameObject[] seatResetButtons;
-        public RectTransform[] seatResetFills;
         public GameObject[] drawPrompts;
         public Text[] drawPromptLabels;
 
@@ -311,6 +308,7 @@ namespace Emychess
         private RectTransform holdFill;
         private string holdEvent = "";
         private float holdStartedAt;
+        private bool heldWhilePlaying;
         /// <summary>Length of the longest opening listed in <see cref="DetectOpeningSfx"/>.</summary>
         private const int LongestOpeningPlies = 8;
         private const string BoardScalePlayerDataKey = "EmyChess.BoardScale.v1";
@@ -851,7 +849,6 @@ namespace Emychess
                 drawButtonLabels[seat].text = drawOfferSide == 0 ? "Offer draw" : "Cancel offer";
                 resignButtons[seat].SetActive(mine && canAct);
                 rematchButtons[seat].SetActive(mine && inProgress && gameHasEnded);
-                seatResetButtons[seat].SetActive(mine && (!inProgress || gameHasEnded));
                 drawPrompts[seat].SetActive(drawOfferedToMe);
                 VRCPlayerApi opponent = GetPlayer(!white);
                 drawPromptLabels[seat].text = (opponent == null ? "Your opponent" : opponent.displayName) + " offers a draw";
@@ -871,7 +868,7 @@ namespace Emychess
             standardModeMarker.SetActive(!anarchy && !chess960);
             chess960Marker.SetActive(chess960);
             freePlacementMarker.SetActive(anarchy);
-            resetButton.SetActive(localIsSeated && inProgress && !gameHasEnded);
+            resetButton.SetActive(MayChangeTable(localPlayer));
             undoButton.SetActive(localIsSeated && inProgress && replayPlyCount > 0 && replayPly == replayPlyCount);
             boardScaleLabel.text = "Board size " + Mathf.RoundToInt(boardScale * 100f) + "%";
             boardScaleSlider.interactable = localIsSeated || !inProgress;
@@ -905,13 +902,14 @@ namespace Emychess
             holdFill = fill;
             holdEvent = confirmedEvent;
             holdStartedAt = Time.time;
+            heldWhilePlaying = IsPlaying();
         }
 
         private void UpdateHold()
         {
             if (holdFill == null) return;
-            // The button can disappear while it is held, for example when the game ends.
-            if (!holdFill.gameObject.activeInHierarchy)
+            // The button can disappear while it is held, and a game that starts or ends meanwhile must survive.
+            if (!holdFill.gameObject.activeInHierarchy || heldWhilePlaying != IsPlaying())
             {
                 _CancelHold();
                 return;
@@ -936,8 +934,6 @@ namespace Emychess
         [PublicAPI] public void _HoldWhiteDraw() { BeginHold(drawFills[0], nameof(_OfferDraw)); }
         [PublicAPI] public void _HoldBlackDraw() { BeginHold(drawFills[1], nameof(_OfferDraw)); }
         [PublicAPI] public void _HoldReset() { BeginHold(resetFill, nameof(_ResetTable)); }
-        [PublicAPI] public void _HoldWhiteSeatReset() { BeginHold(seatResetFills[0], nameof(_ResetTable)); }
-        [PublicAPI] public void _HoldBlackSeatReset() { BeginHold(seatResetFills[1], nameof(_ResetTable)); }
 
         private string GraveyardSymbol(string type)
         {
@@ -2047,14 +2043,18 @@ namespace Emychess
 
         /// <summary>
         /// A PGN replaces the board, so it can only be loaded while no game is on.
-        /// Once someone sits at the table, only the seated players can load one.
         /// </summary>
         private bool CanImportPgn()
         {
-            VRCPlayerApi localPlayer = Networking.LocalPlayer;
-            bool playing = inProgress && !IsGameFinished();
-            if (playing || startPositionSafetyPending || localPlayer == null) return false;
-            return isRegistered(localPlayer) || (!isWhiteRegistered && !isBlackRegistered);
+            return !IsPlaying() && !startPositionSafetyPending && MayChangeTable(Networking.LocalPlayer);
+        }
+
+        private bool IsPlaying() { return inProgress && !IsGameFinished(); }
+
+        /// <summary>Anyone at an empty table. Once someone sits there, only the seated players.</summary>
+        private bool MayChangeTable(VRCPlayerApi player)
+        {
+            return player != null && (isRegistered(player) || (!isWhiteRegistered && !isBlackRegistered));
         }
 
         public bool ImportPGN(string pgn)
@@ -2972,7 +2972,7 @@ namespace Emychess
         /// </summary>
         [PublicAPI] public void _ResetTable()
         {
-            if (!isRegistered(Networking.LocalPlayer)) return;
+            if (!MayChangeTable(Networking.LocalPlayer)) return;
             replayModeVisible = false;
             menuVisible = false;
             EndGameInternal(true);
