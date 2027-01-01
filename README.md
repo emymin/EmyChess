@@ -20,12 +20,13 @@ Featuring:
 
 ## How to play
 - In VR, grab a piece and drop it on a square. On desktop, click the piece, then click one of the marked squares. Yellow squares show the last move and the piece you picked up, dots show where it can go, and dark corners show what it can take
+- In VR, press every button with the tip of your index finger, from the front and with an empty hand. Slide the finger along a slider to move it. The laser pointer only works on the text fields. On desktop, click with the mouse
 - Sit down with `Play White` or `Play Black`, then pick a mode on the strip across the board. It disappears when the game starts
 - `-` and `+` set the time for both players, `<` and `>` set the increment. Press `Split` once to change only White's time, again for only Black's, and a third time to give both the same time
-- When a pawn reaches the last rank, the four pieces it can become appear above it. Click one of them
+- When a pawn reaches the last rank, the four pieces it can become appear above it. Click one of them, or touch it in VR
 - `Menu`, then `Replay / PGN` loads a PGN. This works only while no game is being played; export always works. Games from Lichess, Chess.com, ChessBase, FICS and other programs can be pasted as they are, with comments and variations, which are skipped. Of several games only the first is loaded. Games that start from a custom position, other variants and null moves are refused
 - Hold `Resign`, `Offer draw` or `Reset` for two seconds until the button is full. `Reset` is the red arrow at the end of the table, behind the clock. It empties the whole table: both seats, the game, the mode and the clock. It is also how you leave. After a game, `Rematch` plays again with the same players and time
-- `2D View` opens a flat board next to the table, for you only. Grab it to move it, `-` and `+` change its size, `Flip` turns the board round. In VR, hold it against your other wrist and let go to wear it; grab it again to take it off
+- `2D View` opens a flat board next to the table, for you only. Grab it to move it, `-` and `+` change its size, `Flip` turns the board round. In VR, put your hand on it to grab it. Hold it against your other wrist and let go to wear it; grab it again to take it off. Closing it resets its place, size and side
 - In Free Placement, spare pieces stand beside the board. Grab one in VR, or click it and then a square on desktop. To remove a piece in VR, drop it well away from the board
 - If a player disconnects or leaves the instance during a game, the game and the clock stop and both seats are kept. They can come back to the same instance and press `Play White` or `Play Black` to continue where they left off. A move they had not finished, such as a promotion without a chosen piece, has to be played again. Their opponent can hold `Reset` at any time, and after three minutes everybody can. A game that is reset has no result and is not listed on the match history board
 - If a player is still in the instance but away, or their headset sleeps, their clock keeps running and they lose on time
@@ -40,7 +41,7 @@ This board was made with Unity 2022.3.22f1 and VRChat Worlds SDK 3.10.4, which i
 1. Copy `Packages/com.emymin.emychess` into the `Packages` folder of your project
 2. Let the scripts compile
 3. Drag `EmyChess+table-v2.5.3` from Packages/EmyChess/Runtime into the scene
-4. Position and scale as desired
+4. Position and scale as desired. With the prefab at the height used in `ExampleScene` (Y = 0.911), the table top is 43 cm above the floor. To make the table higher or lower, change that Y value
 
 ### Match history board
 1. Drag `MatchHistory` from the same folder into the scene and put it on a wall

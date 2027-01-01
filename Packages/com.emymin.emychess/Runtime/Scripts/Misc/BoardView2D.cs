@@ -17,9 +17,9 @@ namespace Emychess.Misc
     public class BoardView2D : UdonSharpBehaviour
     {
         public ChessManager chessManager;
-        [Tooltip("The view itself: the object that is opened, grabbed and resized.")]
+        [Tooltip("The part that is grabbed. It has no picture of its own.")]
         public VRC_Pickup view;
-        [Tooltip("The part that turns around, so that the view can be read from both sides.")]
+        [Tooltip("The part that is seen. It follows the grabbed part and turns to the viewer, but is not its child: VRChat highlights whatever can be grabbed with all its children, and that would cover the picture.")]
         public Transform face;
         public Text openButtonLabel;
         [Tooltip("Tells a VR player who holds the view how to wear it.")]
@@ -46,7 +46,9 @@ namespace Emychess.Misc
         [Tooltip("How much one press of + enlarges the view.")]
         public float sizeStep = 1.25f;
 
-        [Header("Wrist")]
+        [Header("VR hands")]
+        [Tooltip("In VR the view can only be grabbed by a hand within this distance of it, in metres.")]
+        public float grabDistance = 0.1f;
         [Tooltip("The view stays on the wrist when it is let go within this distance of it, in metres.")]
         public float wristDistance = 0.1f;
 
@@ -57,7 +59,6 @@ namespace Emychess.Misc
         private float nextRefresh;
         private bool open;
         private bool blackAtBottom;
-        private bool turnedAround;
         private bool held;
         private bool nearWrist;
         private bool worn;
@@ -69,6 +70,7 @@ namespace Emychess.Misc
         {
             openPosition = view.transform.localPosition;
             view.gameObject.SetActive(false);
+            face.gameObject.SetActive(false);
             wristHint.text = "";
         }
 
@@ -76,16 +78,22 @@ namespace Emychess.Misc
         {
             open = !open;
             if (view.IsHeld) view.Drop();
-            held = worn = false;
-            wristHint.text = "";
+            ResetView();
             view.gameObject.SetActive(open);
+            face.gameObject.SetActive(open);
             openButtonLabel.text = open ? "Close 2D View" : "2D View";
-            if (!open) return;
+            if (open) RefreshBoard();
+        }
 
-            // It always opens at its place beside the table, facing whoever opened it.
+        /// <summary>Back to its place beside the table, facing the player, in its first size and with White at the bottom.</summary>
+        private void ResetView()
+        {
+            held = worn = nearWrist = blackAtBottom = false;
+            wristHint.text = "";
+            Resize(1f);
             view.transform.localPosition = openPosition;
             view.transform.rotation = Quaternion.LookRotation(view.transform.position - HeadPosition());
-            RefreshBoard();
+            FaceViewer();
         }
 
         [PublicAPI] public void _Larger() { Resize(size * sizeStep); }
@@ -95,6 +103,7 @@ namespace Emychess.Misc
         {
             size = Mathf.Clamp(newSize, minimumSize, maximumSize);
             view.transform.localScale = Vector3.one * size;
+            face.localScale = Vector3.one * size;
         }
 
         [PublicAPI] public void _Flip()
@@ -157,7 +166,26 @@ namespace Emychess.Misc
             if (view.IsHeld) WhileHeld();
             else if (held) LetGo();
             else if (worn) FollowWrist();
+            if (!view.IsHeld) view.pickupable = CanBeGrabbed();
             FaceViewer();
+        }
+
+        private bool CanBeGrabbed()
+        {
+            if (!Networking.LocalPlayer.IsUserInVR()) return true;
+            // The arm that wears the view always touches it, so that hand cannot take it off.
+            return IsNear(VRCPlayerApi.TrackingDataType.LeftHand) || IsNear(VRCPlayerApi.TrackingDataType.RightHand);
+        }
+
+        private bool IsNear(VRCPlayerApi.TrackingDataType hand)
+        {
+            return !(worn && hand == wrist) && DistanceTo(hand) <= grabDistance;
+        }
+
+        private float DistanceTo(VRCPlayerApi.TrackingDataType hand)
+        {
+            Vector3 position = Networking.LocalPlayer.GetTrackingData(hand).position;
+            return Vector3.Distance(view.GetComponent<Collider>().ClosestPoint(position), position);
         }
 
         private void WhileHeld()
@@ -170,9 +198,7 @@ namespace Emychess.Misc
             wrist = view.currentHand == VRC_Pickup.PickupHand.Left
                 ? VRCPlayerApi.TrackingDataType.RightHand
                 : VRCPlayerApi.TrackingDataType.LeftHand;
-            Vector3 wristPosition = Networking.LocalPlayer.GetTrackingData(wrist).position;
-            Vector3 nearestPoint = view.GetComponent<Collider>().ClosestPoint(wristPosition);
-            nearWrist = Vector3.Distance(nearestPoint, wristPosition) <= wristDistance;
+            nearWrist = DistanceTo(wrist) <= wristDistance;
             wristHint.text = nearWrist ? "Let go to wear it" : "Hold it to your other wrist to wear it";
         }
 
@@ -200,9 +226,8 @@ namespace Emychess.Misc
         private void FaceViewer()
         {
             bool behind = Vector3.Dot(view.transform.forward, view.transform.position - HeadPosition()) < 0f;
-            if (behind == turnedAround) return;
-            turnedAround = behind;
-            face.localRotation = Quaternion.Euler(0f, behind ? 180f : 0f, 0f);
+            face.SetPositionAndRotation(view.transform.position,
+                view.transform.rotation * Quaternion.Euler(0f, behind ? 180f : 0f, 0f));
         }
 
         private Vector3 HeadPosition()
