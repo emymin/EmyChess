@@ -20,7 +20,7 @@ Featuring:
 - Sit down with `Play White` or `Play Black`, then pick a mode on the strip across the board. It disappears when the game starts
 - `-` and `+` set the time for both players, `<` and `>` set the increment. Press `Split` once to change only White's time, again for only Black's, and a third time to give both the same time
 - `Menu`, then `Replay / PGN` loads a PGN. This works only while no game is being played; export always works
-- Hold `Resign`, `Offer draw` or `Reset` for two seconds until the button is full. `Reset` starts a running game over. After a game it brings the table back to the setup, where you can change the mode or leave; `Rematch` plays again at once
+- Hold `Resign`, `Offer draw` or `Reset` for two seconds until the button is full. `Reset` empties the whole table: both seats, the game, the mode and the clock. It is also how you leave. After a game, `Rematch` plays again with the same players and time
 - In Chess 960, castle by moving the king onto your own rook. Choose the mode again for another starting position
 
 ## Setup

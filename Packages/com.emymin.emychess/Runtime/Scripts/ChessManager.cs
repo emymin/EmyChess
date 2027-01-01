@@ -90,14 +90,13 @@ namespace Emychess
         public Text[] seatStatuses;
         public GameObject[] joinButtons;
         public GameObject[] startButtons;
-        public GameObject[] leaveButtons;
         public GameObject[] drawButtons;
         public Text[] drawButtonLabels;
         public RectTransform[] drawFills;
         public GameObject[] resignButtons;
         public RectTransform[] resignFills;
         public GameObject[] rematchButtons;
-        [Tooltip("Reset after a game, in the place of Resign.")]
+        [Tooltip("Reset before and after a game, in the place of Resign.")]
         public GameObject[] seatResetButtons;
         public RectTransform[] seatResetFills;
         public GameObject[] drawPrompts;
@@ -848,12 +847,11 @@ namespace Emychess
                 seatStatuses[seat].text = GetSeatStatus(white, mine, bothSeated, gameHasEnded, isViewingHistory);
                 joinButtons[seat].SetActive(player == null && !inProgress);
                 startButtons[seat].SetActive(mine && !inProgress && bothSeated);
-                leaveButtons[seat].SetActive(mine && !inProgress);
                 drawButtons[seat].SetActive(mine && canAct && !anarchy && !drawOfferedToMe);
                 drawButtonLabels[seat].text = drawOfferSide == 0 ? "Offer draw" : "Cancel offer";
                 resignButtons[seat].SetActive(mine && canAct);
                 rematchButtons[seat].SetActive(mine && inProgress && gameHasEnded);
-                seatResetButtons[seat].SetActive(mine && inProgress && gameHasEnded);
+                seatResetButtons[seat].SetActive(mine && (!inProgress || gameHasEnded));
                 drawPrompts[seat].SetActive(drawOfferedToMe);
                 VRCPlayerApi opponent = GetPlayer(!white);
                 drawPromptLabels[seat].text = (opponent == null ? "Your opponent" : opponent.displayName) + " offers a draw";
@@ -873,7 +871,7 @@ namespace Emychess
             standardModeMarker.SetActive(!anarchy && !chess960);
             chess960Marker.SetActive(chess960);
             freePlacementMarker.SetActive(anarchy);
-            resetButton.SetActive(localIsSeated && canAct);
+            resetButton.SetActive(localIsSeated && inProgress && !gameHasEnded);
             undoButton.SetActive(localIsSeated && inProgress && replayPlyCount > 0 && replayPly == replayPlyCount);
             boardScaleLabel.text = "Board size " + Mathf.RoundToInt(boardScale * 100f) + "%";
             boardScaleSlider.interactable = localIsSeated || !inProgress;
@@ -937,7 +935,7 @@ namespace Emychess
         [PublicAPI] public void _HoldBlackResign() { BeginHold(resignFills[1], nameof(_Resign)); }
         [PublicAPI] public void _HoldWhiteDraw() { BeginHold(drawFills[0], nameof(_OfferDraw)); }
         [PublicAPI] public void _HoldBlackDraw() { BeginHold(drawFills[1], nameof(_OfferDraw)); }
-        [PublicAPI] public void _HoldReset() { BeginHold(resetFill, nameof(_ResetGame)); }
+        [PublicAPI] public void _HoldReset() { BeginHold(resetFill, nameof(_ResetTable)); }
         [PublicAPI] public void _HoldWhiteSeatReset() { BeginHold(seatResetFills[0], nameof(_ResetTable)); }
         [PublicAPI] public void _HoldBlackSeatReset() { BeginHold(seatResetFills[1], nameof(_ResetTable)); }
 
@@ -1463,20 +1461,8 @@ namespace Emychess
             _RefreshUI();
             RequestSerialization();
         }
-        /// <summary>
-        /// Registers the local player as white, unregisters if they're already registered
-        /// </summary>
-        [PublicAPI] public void _RegisterWhite()
-        {
-            if (isWhiteRegistered && GetPlayer(true) == Networking.LocalPlayer) { _UnRegisterPlayer(true); } else { _RegisterPlayer(true); }
-        }
-        /// <summary>
-        /// Registers the local player as black, unregisters if they're already registered
-        /// </summary>
-        [PublicAPI] public void _RegisterBlack()
-        {
-            if (isBlackRegistered && GetPlayer(false) == Networking.LocalPlayer) { _UnRegisterPlayer(false); } else { _RegisterPlayer(false); }
-        }
+        [PublicAPI] public void _RegisterWhite() { _RegisterPlayer(true); }
+        [PublicAPI] public void _RegisterBlack() { _RegisterPlayer(false); }
         public bool isRegistered(VRCPlayerApi player)
         {
             return (isWhiteRegistered && (GetPlayer(true) == player)) || (isBlackRegistered && (GetPlayer(false) == player));
@@ -1498,6 +1484,11 @@ namespace Emychess
         {
             if (!Networking.IsOwner(gameObject) || inProgress || startPositionSafetyPending) return;
             if (!randomStart && !chess960 && anarchy == freePlacement) return;
+            SetUpBoard(freePlacement, randomStart);
+        }
+
+        private void SetUpBoard(bool freePlacement, bool randomStart)
+        {
             board.currentRules.SetAnarchy(freePlacement);
             anarchy = freePlacement;
             chess960 = randomStart;
@@ -1564,47 +1555,6 @@ namespace Emychess
             RequestSerialization();
         }
 
-        /// <summary>
-        /// Unregister the local player from the specified side
-        /// </summary>
-        /// <param name="white"></param>
-        public void _UnRegisterPlayer(bool white)
-        {
-            VRCPlayerApi localPlayer = Networking.LocalPlayer;
-            if (!Utilities.IsValid(localPlayer)) return;
-            VRCPlayerApi seatedPlayer = GetPlayer(white);
-            if (seatedPlayer != localPlayer) return;
-            if (inProgress) return; // the table has to be reset first
-
-            if (Networking.IsOwner(gameObject))
-            {
-                if (white) CommitWhiteUnregisterOwner();
-                else CommitBlackUnregisterOwner();
-            }
-            else
-            {
-                if (white) SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(CommitWhiteUnregisterOwner));
-                else SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(CommitBlackUnregisterOwner));
-            }
-        }
-
-        [PublicAPI] public void CommitWhiteUnregisterOwner()
-        {
-            if (!Networking.IsOwner(gameObject)) return;
-            isWhiteRegistered = false;
-            whitePlayerId = -1;
-            _RefreshUI();
-            RequestSerialization();
-        }
-
-        [PublicAPI] public void CommitBlackUnregisterOwner()
-        {
-            if (!Networking.IsOwner(gameObject)) return;
-            isBlackRegistered = false;
-            blackPlayerId = -1;
-            _RefreshUI();
-            RequestSerialization();
-        }
         /// <summary>
         /// There's a text UI component in the interface that can be used for debugging, but as of right now it's unused
         /// </summary>
@@ -3004,7 +2954,7 @@ namespace Emychess
         }
 
         /// <summary>Ends the game and starts a new one with the same players and time control.</summary>
-        [PublicAPI] public void _ResetGame()
+        [PublicAPI] public void _Rematch()
         {
             VRCPlayerApi localPlayer = Networking.LocalPlayer;
             if (!inProgress || localPlayer == null || !isRegistered(localPlayer)) return;
@@ -3017,13 +2967,17 @@ namespace Emychess
         }
 
         /// <summary>
-        /// Brings the table back to the setup after a game. Both players keep their
-        /// seats and can change the mode and the time, start again or leave.
+        /// Puts the table back to how it is when the world loads: empty seats, starting
+        /// position, Standard mode, no time and no record. Players also leave this way.
         /// </summary>
         [PublicAPI] public void _ResetTable()
         {
-            if (!IsGameFinished() || !isRegistered(Networking.LocalPlayer)) return;
-            EndGameInternal(false);
+            if (!isRegistered(Networking.LocalPlayer)) return;
+            replayModeVisible = false;
+            menuVisible = false;
+            EndGameInternal(true);
+            timer.incrementSeconds = 0f;
+            SetUpBoard(false, false);
         }
 
         [PublicAPI] public void _StartGame()
