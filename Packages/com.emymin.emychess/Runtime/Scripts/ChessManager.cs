@@ -93,9 +93,10 @@ namespace Emychess
         public GameObject[] leaveButtons;
         public GameObject[] drawButtons;
         public Text[] drawButtonLabels;
+        public RectTransform[] drawFills;
         public GameObject[] resignButtons;
+        public RectTransform[] resignFills;
         public GameObject[] rematchButtons;
-        public GameObject[] endGameButtons;
         public GameObject[] drawPrompts;
         public Text[] drawPromptLabels;
 
@@ -111,7 +112,7 @@ namespace Emychess
         public Text gameModeLabel;
         public GameObject clearBoardPanel;
         public GameObject restartButton;
-        public Text restartLabel;
+        public RectTransform restartFill;
 
         [Header("Replay and PGN page")]
         public GameObject replayPanel;
@@ -135,15 +136,13 @@ namespace Emychess
         [Header("Menu page")]
         public GameObject menuPanel;
         public GameObject undoButton;
-        public GameObject endGameHoldButton;
-        public Text endGameHoldLabel;
         public Text spectatorViewLabel;
         public Slider boardScaleSlider;
         public Text boardScaleLabel;
         public Slider spectatorScaleSlider;
         public Text spectatorScaleLabel;
-        [Tooltip("Seconds Restart or End game must be held before it runs.")]
-        public float destructiveActionHoldDuration = 1.25f;
+        [Tooltip("Seconds Resign, Offer draw and Restart must be held before they run.")]
+        public float holdDuration = 2f;
 
         [Header("Local 2D spectator board")]
         public Image[] spectatorFrontSquares;
@@ -307,10 +306,9 @@ namespace Emychess
         private float replaySerializationNotBefore;
         private byte pendingRegistrationSide;
         private byte registrationRequestAttempts;
-        private byte destructiveHoldAction;
-        private float destructiveHoldStartedAt;
-        private Text destructiveHoldLabel;
-        private string destructiveHoldIdleText = "";
+        private RectTransform holdFill;
+        private string holdEvent = "";
+        private float holdStartedAt;
         /// <summary>Length of the longest opening listed in <see cref="DetectOpeningSfx"/>.</summary>
         private const int LongestOpeningPlies = 8;
         private const string BoardScalePlayerDataKey = "EmyChess.BoardScale.v1";
@@ -495,7 +493,7 @@ namespace Emychess
 
         public void Update()
         {
-            UpdateDestructiveActionHold();
+            UpdateHold();
 
             if (Time.time >= nextSpectatorRefreshTime)
             {
@@ -847,12 +845,11 @@ namespace Emychess
                 seatStatuses[seat].text = GetSeatStatus(white, mine, bothSeated, gameHasEnded, isViewingHistory);
                 joinButtons[seat].SetActive(player == null && !inProgress);
                 startButtons[seat].SetActive(mine && !inProgress && bothSeated);
-                leaveButtons[seat].SetActive(mine && !inProgress);
+                leaveButtons[seat].SetActive(mine && (!inProgress || gameHasEnded));
                 drawButtons[seat].SetActive(mine && canAct && !anarchy && !drawOfferedToMe);
                 drawButtonLabels[seat].text = drawOfferSide == 0 ? "Offer draw" : "Cancel offer";
                 resignButtons[seat].SetActive(mine && canAct);
                 rematchButtons[seat].SetActive(mine && inProgress && gameHasEnded);
-                endGameButtons[seat].SetActive(mine && inProgress && gameHasEnded);
                 drawPrompts[seat].SetActive(drawOfferedToMe);
                 VRCPlayerApi opponent = GetPlayer(!white);
                 drawPromptLabels[seat].text = (opponent == null ? "Your opponent" : opponent.displayName) + " offers a draw";
@@ -874,7 +871,6 @@ namespace Emychess
             freePlacementMarker.SetActive(anarchy);
             restartButton.SetActive(localIsSeated && canAct);
             undoButton.SetActive(localIsSeated && inProgress && replayPlyCount > 0 && replayPly == replayPlyCount);
-            endGameHoldButton.SetActive(localIsSeated && inProgress);
             boardScaleLabel.text = "Board size " + Mathf.RoundToInt(boardScale * 100f) + "%";
             boardScaleSlider.interactable = localIsSeated || !inProgress;
             spectatorScaleLabel.text = "2D board size " + Mathf.RoundToInt(localSpectatorScale * 100f) + "%";
@@ -883,9 +879,9 @@ namespace Emychess
 
         private string GetSeatStatus(bool white, bool mine, bool bothSeated, bool gameHasEnded, bool isViewingHistory)
         {
-            if (GetPlayer(white) == null || gameHasEnded || isViewingHistory) return "";
+            if (GetPlayer(white) == null) return "";
             if (!inProgress) return !mine ? "" : bothSeated ? "Ready to start" : "Waiting for an opponent";
-            if (anarchy || currentSide != white) return "";
+            if (gameHasEnded || isViewingHistory || anarchy || currentSide != white) return "";
             return mine ? "Your move" : "To move";
         }
 
@@ -900,55 +896,44 @@ namespace Emychess
             return gameOverMessage != null && gameOverMessage.gameOverState != 0;
         }
 
-        private bool CanLocalResetGame()
+        /// <summary>Starts filling a button. Its event runs once it has been held for the full time.</summary>
+        private void BeginHold(RectTransform fill, string confirmedEvent)
         {
-            VRCPlayerApi localPlayer = Networking.LocalPlayer;
-            return inProgress && localPlayer != null && isRegistered(localPlayer) && !IsReplayAnalysisActive();
+            _CancelHold();
+            holdFill = fill;
+            holdEvent = confirmedEvent;
+            holdStartedAt = Time.time;
         }
 
-        private bool CanLocalEndGame()
+        private void UpdateHold()
         {
-            VRCPlayerApi localPlayer = Networking.LocalPlayer;
-            return localPlayer != null && isRegistered(localPlayer);
-        }
-
-        private void BeginDestructiveActionHold(byte action, Text label, string idleText)
-        {
-            if ((action == 1 && !CanLocalResetGame()) || (action == 2 && !CanLocalEndGame())) return;
-            destructiveHoldAction = action;
-            destructiveHoldStartedAt = Time.time;
-            destructiveHoldLabel = label;
-            destructiveHoldIdleText = idleText;
-            if (destructiveHoldLabel != null) destructiveHoldLabel.text = "Hold 0%";
-        }
-
-        private void UpdateDestructiveActionHold()
-        {
-            if (destructiveHoldAction == 0) return;
-            float duration = destructiveActionHoldDuration < 0.5f ? 0.5f : destructiveActionHoldDuration;
-            float progress = Mathf.Clamp01((Time.time - destructiveHoldStartedAt) / duration);
-            if (destructiveHoldLabel != null)
-                destructiveHoldLabel.text = "Hold " + Mathf.RoundToInt(progress * 100f) + "%";
+            if (holdFill == null) return;
+            // The button can disappear while it is held, for example when the game ends.
+            if (!holdFill.gameObject.activeInHierarchy)
+            {
+                _CancelHold();
+                return;
+            }
+            float progress = Mathf.Clamp01((Time.time - holdStartedAt) / holdDuration);
+            holdFill.anchorMax = new Vector2(progress, 1f);
             if (progress < 1f) return;
 
-            byte completedAction = destructiveHoldAction;
-            CancelDestructiveActionHold();
-            if (completedAction == 1) _ResetGame();
-            else if (completedAction == 2) _EndGame();
+            _CancelHold();
+            SendCustomEvent(holdEvent);
         }
 
-        private void CancelDestructiveActionHold()
+        [PublicAPI] public void _CancelHold()
         {
-            if (destructiveHoldLabel != null) destructiveHoldLabel.text = destructiveHoldIdleText;
-            destructiveHoldAction = 0;
-            destructiveHoldStartedAt = 0f;
-            destructiveHoldLabel = null;
-            destructiveHoldIdleText = "";
+            if (holdFill == null) return;
+            holdFill.anchorMax = new Vector2(0f, 1f);
+            holdFill = null;
         }
 
-        [PublicAPI] public void _BeginRestartHold() { BeginDestructiveActionHold(1, restartLabel, "Restart"); }
-        [PublicAPI] public void _BeginEndGameHold() { BeginDestructiveActionHold(2, endGameHoldLabel, "End game"); }
-        [PublicAPI] public void _CancelDestructiveActionHold() { CancelDestructiveActionHold(); }
+        [PublicAPI] public void _HoldWhiteResign() { BeginHold(resignFills[0], nameof(_Resign)); }
+        [PublicAPI] public void _HoldBlackResign() { BeginHold(resignFills[1], nameof(_Resign)); }
+        [PublicAPI] public void _HoldWhiteDraw() { BeginHold(drawFills[0], nameof(_OfferDraw)); }
+        [PublicAPI] public void _HoldBlackDraw() { BeginHold(drawFills[1], nameof(_OfferDraw)); }
+        [PublicAPI] public void _HoldRestart() { BeginHold(restartFill, nameof(_ResetGame)); }
 
         private string GraveyardSymbol(string type)
         {
@@ -1583,6 +1568,12 @@ namespace Emychess
             if (!Utilities.IsValid(localPlayer)) return;
             VRCPlayerApi seatedPlayer = GetPlayer(white);
             if (seatedPlayer != localPlayer) return;
+            if (inProgress)
+            {
+                // A running game must be resigned first. Leaving a finished one clears the table.
+                if (!IsGameFinished()) return;
+                EndGameInternal(false);
+            }
 
             if (Networking.IsOwner(gameObject))
             {
@@ -1844,7 +1835,7 @@ namespace Emychess
         }
 
         /// <summary>
-        /// Keeps the PGN result on every client, so it survives End Game and does
+        /// Keeps the PGN result on every client, so it survives the table being cleared and does
         /// not depend on whether the manager or the game-over message syncs first.
         /// </summary>
         public void SetFinalResult(byte state, bool winningSide)
@@ -2110,7 +2101,8 @@ namespace Emychess
         private bool CanImportPgn()
         {
             VRCPlayerApi localPlayer = Networking.LocalPlayer;
-            if (inProgress || startPositionSafetyPending || localPlayer == null) return false;
+            bool playing = inProgress && !IsGameFinished();
+            if (playing || startPositionSafetyPending || localPlayer == null) return false;
             return isRegistered(localPlayer) || (!isWhiteRegistered && !isBlackRegistered);
         }
 
@@ -2130,6 +2122,7 @@ namespace Emychess
                 if (!board.currentRules.IsChess960Rank(importedRank) || setup != board.currentRules.GetStartPlacement(importedRank))
                     return RejectPgn("Invalid PGN: the game must begin from a standard or Chess 960 starting position.");
             }
+            if (inProgress) EndGameInternal(false);
             Networking.SetOwner(Networking.LocalPlayer, gameObject);
             startRank = importedRank;
             chess960 = importedRank != StandardStartRank;
@@ -3123,12 +3116,6 @@ namespace Emychess
             SendCustomNetworkEvent(NetworkEventTarget.All, nameof(PlayGameStartSfx));
             RequestSerialization();
         }
-        [PublicAPI] public void _EndGame()
-        {
-            if (!CanLocalEndGame()) return;
-            EndGameInternal(true);
-        }
-
         private void EndGameInternal(bool clearPlayers)
         {
 

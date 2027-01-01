@@ -68,8 +68,10 @@ namespace Emychess.Misc
         public override void OnDeserialization()
         {
             _Refresh();
-            if (gameOverState != 0 && chessManager != null)
-                chessManager.SetFinalResult(gameOverState, winningSide);
+            if (chessManager == null) return;
+            if (gameOverState != 0) chessManager.SetFinalResult(gameOverState, winningSide);
+            // The result can arrive after the table state, and the buttons depend on both.
+            chessManager._RefreshUI();
         }
 
         /// <summary>
