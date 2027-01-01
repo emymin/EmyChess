@@ -8,8 +8,8 @@ using VRC.Udon.Common.Interfaces;
 namespace Emychess.Misc
 {
     /// <summary>
-    /// The sign above the middle of the board that tells when the table waits for somebody who is away.
-    /// While it shows, <see cref="ChessManager"/> lets everybody reset the table.
+    /// The sign above the middle of the board that tells when the table waits for somebody who is away
+    /// or disconnected. After a while <see cref="ChessManager"/> lets everybody reset the table.
     /// </summary>
     /// <remarks>
     /// Every player counts the time alone, so it works while the player who is away owns the table or
@@ -19,7 +19,7 @@ namespace Emychess.Misc
     public class AfkWarning : UdonSharpBehaviour
     {
         public ChessManager chessManager;
-        [Tooltip("Seconds without any click, trigger or grab until a player counts as away.")]
+        [Tooltip("Seconds without any click, trigger or grab until a player counts as away. A disconnected player has the same time to come back. Then everybody can reset the table.")]
         public float afterSeconds = 180f;
         [Tooltip("Metres around the table within which a player's clicks and grabs count.")]
         public float tableRadius = 3f;
@@ -29,13 +29,15 @@ namespace Emychess.Misc
         public Text[] titles;
         public Text[] hints;
 
-        [HideInInspector] public bool isShown;
+        /// <summary>The table has waited long enough, so everybody may reset it.</summary>
+        [HideInInspector] public bool isOverdue;
 
         private const float CheckInterval = 1f;
         private const float NoticeInterval = 5f;
         private float lastInput;
         private float nextNotice;
         private int turn;
+        private string title = "";
 
         public void Start()
         {
@@ -48,9 +50,12 @@ namespace Emychess.Misc
         {
             SendCustomEventDelayedSeconds(nameof(_Check), CheckInterval);
 
+            // Every move and every other player to wait for starts the time again.
             int currentTurn = chessManager.GetTurn();
-            if (currentTurn != turn || GetTitle() == "") lastInput = Time.time;
+            string currentTitle = GetTitle();
+            if (currentTurn != turn || currentTitle != title || currentTitle == "") lastInput = Time.time;
             turn = currentTurn;
+            title = currentTitle;
             Refresh();
         }
 
@@ -88,28 +93,38 @@ namespace Emychess.Misc
         /// <summary>Names the players the table waits for. Empty if there are none.</summary>
         private string GetTitle()
         {
-            bool white = chessManager.IsAwaited(true);
-            bool black = chessManager.IsAwaited(false);
+            bool paused = chessManager.IsPaused();
+            bool white = paused ? chessManager.IsSeatKept(true) : chessManager.IsAwaited(true);
+            bool black = paused ? chessManager.IsSeatKept(false) : chessManager.IsAwaited(false);
             if (!white && !black) return "";
-            VRCPlayerApi player = chessManager.GetPlayer(white);
-            VRCPlayerApi other = chessManager.GetPlayer(!black);
-            return player == other ? player.displayName + " is AFK" : player.displayName + " and " + other.displayName + " are AFK";
+            string first = chessManager.GetSeatName(white);
+            string second = chessManager.GetSeatName(!black);
+            string names = first == second ? first : first + " and " + second;
+            return names + (paused ? " disconnected" : first == second ? " is AFK" : " are AFK");
+        }
+
+        private string GetHint()
+        {
+            VRCPlayerApi localPlayer = Networking.LocalPlayer;
+            if (chessManager.IsSeatKeptFor(localPlayer, true)) return "Press Play White to continue";
+            if (chessManager.IsSeatKeptFor(localPlayer, false)) return "Press Play Black to continue";
+            if (IsWaitingForLocalPlayer()) return "Click or grab anything to keep your seat";
+            return isOverdue ? "Anyone can hold Reset to free the table" : "Game paused, their seat is kept";
         }
 
         private void Refresh()
         {
-            bool show = Time.time - lastInput >= afterSeconds;
+            bool wasOverdue = isOverdue;
+            isOverdue = Time.time - lastInput >= afterSeconds;
+            bool show = isOverdue || chessManager.IsPaused();
+            sign.SetActive(show);
             if (show)
             {
-                string message = GetTitle();
-                string hint = IsWaitingForLocalPlayer() ? "Click or grab anything to keep your seat" : "Anyone can hold Reset to free the table";
-                foreach (Text title in titles) title.text = message;
+                string hint = GetHint();
+                foreach (Text line in titles) line.text = title;
                 foreach (Text line in hints) line.text = hint;
             }
-            if (show == isShown) return;
-            isShown = show;
-            sign.SetActive(show);
-            chessManager._RefreshUI();
+            if (isOverdue != wasOverdue) chessManager._RefreshUI();
         }
     }
 }

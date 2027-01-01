@@ -91,7 +91,7 @@ namespace Emychess
             if (pickup == null) { pickup = (VRC_Pickup)GetComponent(typeof(VRC_Pickup)); }
             if (pieceRigidbody == null) { pieceRigidbody = GetComponent<Rigidbody>(); }
             bool replayAnalysis = board.chessManager.IsReplayAnalysisActive();
-            if ((board.chessManager.inProgress && !board.chessManager.IsGameFinished()) || replayAnalysis)
+            if (board.chessManager.CanMovePieces())
             {
                 VRCPlayerApi wp = board.chessManager.GetPlayer(true);
                 VRCPlayerApi bp = board.chessManager.GetPlayer(false);
@@ -333,9 +333,7 @@ namespace Emychess
         {
             // Promotion preview models reuse piece prefabs but intentionally have
             // no board reference. They must never halt Udon if a ray reaches one.
-            if (board == null || board.chessManager == null) return;
-            if (!board.chessManager.IsReplayAnalysisActive() &&
-                (!board.chessManager.inProgress || board.chessManager.IsGameFinished())) return;
+            if (board == null || board.chessManager == null || !board.chessManager.CanMovePieces()) return;
             board._RefreshPositionIndicators();
             if (board.currentRules.anarchy)
             {
@@ -365,9 +363,7 @@ namespace Emychess
         /// <summary>Desktop interaction selects this piece without picking it up.</summary>
         public override void Interact()
         {
-            if (board == null || board.chessManager == null) return;
-            if (!board.chessManager.IsReplayAnalysisActive() &&
-                (!board.chessManager.inProgress || board.chessManager.IsGameFinished())) return;
+            if (board == null || board.chessManager == null || !board.chessManager.CanMovePieces()) return;
             if (board.TryDesktopCapture(this)) return;
             board.SelectDesktopPiece(this);
         }
@@ -393,7 +389,7 @@ namespace Emychess
         {
             board.CancelDesktopMoveSelection();
             bool replayAnalysis = board.chessManager.IsReplayAnalysisActive();
-            if (!replayAnalysis && (!board.chessManager.inProgress || board.chessManager.IsGameFinished()))
+            if (!board.chessManager.CanMovePieces())
             {
                 _SetPosition(x, y);
                 board._RefreshPositionIndicators();

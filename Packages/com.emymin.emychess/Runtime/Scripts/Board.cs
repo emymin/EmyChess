@@ -730,8 +730,7 @@ namespace Emychess
         /// <summary>Moves the selected desktop piece when a legal-square collider is clicked.</summary>
         public void TryDesktopMove(int x, int y)
         {
-            if (chessManager == null || (!chessManager.IsReplayAnalysisActive() &&
-                (!chessManager.inProgress || chessManager.IsGameFinished())))
+            if (chessManager == null || !chessManager.CanMovePieces())
             {
                 CancelDesktopMoveSelection();
                 return;

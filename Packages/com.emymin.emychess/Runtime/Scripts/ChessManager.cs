@@ -32,6 +32,8 @@ namespace Emychess
         [UdonSynced][HideInInspector]
         public int whitePlayerId = -1;
         [UdonSynced][HideInInspector]
+        public string whitePlayerName = "";
+        [UdonSynced][HideInInspector]
         public int whiteSeatRequestNonce;
         /// <summary>
         /// An object of which its ownership represents the black player
@@ -41,6 +43,8 @@ namespace Emychess
         public bool isBlackRegistered;
         [UdonSynced][HideInInspector]
         public int blackPlayerId = -1;
+        [UdonSynced][HideInInspector]
+        public string blackPlayerName = "";
         [UdonSynced][HideInInspector]
         public int blackSeatRequestNonce;
         [UdonSynced][HideInInspector]
@@ -272,18 +276,19 @@ namespace Emychess
             bool localPlayerIsRegistered = isPlayerWhite || isPlayerBlack;
             RefreshTableUI(localPlayer, localPlayerIsRegistered, gameHasEnded, isViewingHistory);
 
-            anarchyControls_black.SetActive(anarchy && inProgress && !gameHasEnded);
-            anarchyControl_white.SetActive(anarchy && inProgress && !gameHasEnded);
-            endTurnButton_black.DisableInteractive = !(isPlayerBlack&&(!currentSide)&&inProgress&&!gameHasEnded&&!isViewingHistory&&!anarchy);
-            endTurnButton_white.DisableInteractive = !(isPlayerWhite&&currentSide&&inProgress&&!gameHasEnded&&!isViewingHistory&&!anarchy);
-            blackPiecePlacer.SetEnabled(localPlayerIsRegistered&&anarchy&&inProgress&&!gameHasEnded&&!isViewingHistory);
+            bool isRunning = IsPlaying() && !IsPaused();
+            anarchyControls_black.SetActive(anarchy && isRunning);
+            anarchyControl_white.SetActive(anarchy && isRunning);
+            endTurnButton_black.DisableInteractive = !(isPlayerBlack&&(!currentSide)&&isRunning&&!isViewingHistory&&!anarchy);
+            endTurnButton_white.DisableInteractive = !(isPlayerWhite&&currentSide&&isRunning&&!isViewingHistory&&!anarchy);
+            blackPiecePlacer.SetEnabled(localPlayerIsRegistered&&anarchy&&isRunning&&!isViewingHistory);
             blackPiecePlacer._Refresh();
-            whitePiecePlacer.SetEnabled(localPlayerIsRegistered&&anarchy&&inProgress&&!gameHasEnded&&!isViewingHistory);
+            whitePiecePlacer.SetEnabled(localPlayerIsRegistered&&anarchy&&isRunning&&!isViewingHistory);
             whitePiecePlacer._Refresh();
 
             board._RefreshPositionIndicators();
 
-            if (gameHasEnded)
+            if (gameHasEnded || IsPaused())
                 board._AllPiecesUngrabbable();
             else if (anarchy && localPlayerIsRegistered && !isViewingHistory)
                 board._SetAllPiecesGrabbable(true);
@@ -469,7 +474,7 @@ namespace Emychess
         private void RefreshTableUI(VRCPlayerApi localPlayer, bool localIsSeated, bool gameHasEnded, bool isViewingHistory)
         {
             bool bothSeated = GetPlayer(true) != null && GetPlayer(false) != null;
-            bool canAct = inProgress && !gameHasEnded && !isViewingHistory;
+            bool canAct = IsPlaying() && !IsPaused() && !isViewingHistory;
             for (int seat = 0; seat < seatNames.Length; seat++)
             {
                 bool white = seat == 0;
@@ -477,10 +482,11 @@ namespace Emychess
                 bool mine = player != null && player == localPlayer;
                 bool drawOfferedToMe = mine && canAct && drawOfferSide == (white ? 2 : 1);
 
-                namePlates[seat].SetActive(player != null);
-                seatNames[seat].text = player == null ? "" : player.displayName;
+                bool canReturn = IsSeatKeptFor(localPlayer, white);
+                namePlates[seat].SetActive(player != null || (IsSeatKept(white) && !canReturn));
+                seatNames[seat].text = GetSeatName(white);
                 seatStatuses[seat].text = GetSeatStatus(white, mine, bothSeated, gameHasEnded, isViewingHistory);
-                joinButtons[seat].SetActive(player == null && !inProgress);
+                joinButtons[seat].SetActive(canReturn || (player == null && !inProgress));
                 startButtons[seat].SetActive(mine && !inProgress && bothSeated);
                 drawButtons[seat].SetActive(mine && canAct && !anarchy && !drawOfferedToMe);
                 drawButtonLabels[seat].text = drawOfferSide == 0 ? "Offer draw" : "Cancel offer";
@@ -500,7 +506,7 @@ namespace Emychess
             pgnImportControls.SetActive(canImport);
             pgnImportClosed.SetActive(!canImport);
             replayPanel.SetActive(replayPage && !menuVisible);
-            setupPanel.SetActive(!inProgress && !replayPage && !afkWarning.isShown);
+            setupPanel.SetActive(!inProgress && !replayPage && !afkWarning.isOverdue);
             clockSetupButtons.SetActive(!inProgress);
             gameModeLabel.text = !inProgress ? "" : anarchy ? "Free placement" : chess960 ? "Chess 960" : "Standard mode";
             clearBoardPanel.SetActive(anarchy && canAct && localIsSeated && !replayPage && !menuVisible);
@@ -508,7 +514,7 @@ namespace Emychess
             chess960Marker.SetActive(chess960);
             freePlacementMarker.SetActive(anarchy);
             resetButton.SetActive(MayResetTable(localPlayer));
-            undoButton.SetActive(localIsSeated && inProgress && replayPlyCount > 0 && replayPly == replayPlyCount);
+            undoButton.SetActive(localIsSeated && inProgress && !IsPaused() && replayPlyCount > 0 && replayPly == replayPlyCount);
             boardScaleLabel.text = "Board size " + Mathf.RoundToInt(boardScale * 100f) + "%";
             boardScaleSlider.interactable = localIsSeated || !inProgress;
             timer._SetStartingTimes(inProgress ? GetStartingTime(true) : 0f, inProgress ? GetStartingTime(false) : 0f);
@@ -516,6 +522,7 @@ namespace Emychess
 
         private string GetSeatStatus(bool white, bool mine, bool bothSeated, bool gameHasEnded, bool isViewingHistory)
         {
+            if (IsSeatKept(white)) return "Disconnected";
             if (GetPlayer(white) == null) return "";
             if (!inProgress) return !mine ? "" : bothSeated ? "Ready to start" : "Waiting for an opponent";
             if (gameHasEnded || isViewingHistory || anarchy || currentSide != white) return "";
@@ -648,10 +655,8 @@ namespace Emychess
             if (Networking.IsMaster && !boardInitialized)
             {
                 Networking.SetOwner(Networking.LocalPlayer, this.gameObject);
-                isWhiteRegistered = false;
-                isBlackRegistered = false;
-                whitePlayerId = -1;
-                blackPlayerId = -1;
+                SetSeat(true, null);
+                SetSeat(false, null);
                 board._ResetBoard();
                 inProgress = false;
                 currentSide = true;
@@ -937,22 +942,66 @@ namespace Emychess
             return Utilities.IsValid(player) ? player : null;
         }
 
+        /// <summary>Gives a seat to a player, or empties it if there is none.</summary>
+        private void SetSeat(bool white, VRCPlayerApi player)
+        {
+            bool taken = player != null;
+            int playerId = taken ? player.playerId : -1;
+            string playerName = taken ? player.displayName : "";
+            if (white)
+            {
+                isWhiteRegistered = taken;
+                whitePlayerId = playerId;
+                whitePlayerName = playerName;
+            }
+            else
+            {
+                isBlackRegistered = taken;
+                blackPlayerId = playerId;
+                blackPlayerName = playerName;
+            }
+        }
+
+        /// <summary>The player of a seat, also while the seat waits for them to come back. Empty if nobody has it.</summary>
+        public string GetSeatName(bool white) { return white ? whitePlayerName : blackPlayerName; }
+
+        /// <summary>Whether this colour's player disconnected during a game. The seat waits for them until the table is reset.</summary>
+        public bool IsSeatKept(bool white)
+        {
+            return IsPlaying() && (white ? isWhiteRegistered : isBlackRegistered) && GetPlayer(white) == null;
+        }
+
+        /// <summary>Whether a player can come back to the seat they lost. VRChat gives them a new id, so the name decides.</summary>
+        public bool IsSeatKeptFor(VRCPlayerApi player, bool white)
+        {
+            return IsSeatKept(white) && player != null && player.displayName == GetSeatName(white);
+        }
+
+        /// <summary>While a player of the game is disconnected, nobody can move and the clock stands still.</summary>
+        public bool IsPaused() { return IsSeatKept(true) || IsSeatKept(false); }
+
+        /// <summary>Whether moves are possible at all, in the game or while the players look at earlier moves.</summary>
+        public bool CanMovePieces() { return !IsPaused() && (IsPlaying() || IsReplayAnalysisActive()); }
+
+        private bool MayTakeSeat(VRCPlayerApi player, bool white)
+        {
+            VRCPlayerApi occupant = GetPlayer(white);
+            if (occupant != null) return occupant == player;
+            return !IsSeatKept(white) || IsSeatKeptFor(player, white);
+        }
+
+        private bool ClearStaleSeat(bool white)
+        {
+            bool isEmpty = white ? !isWhiteRegistered && whitePlayerId == -1 : !isBlackRegistered && blackPlayerId == -1;
+            if (isEmpty || GetPlayer(white) != null || IsSeatKept(white)) return false;
+            SetSeat(white, null);
+            return true;
+        }
+
         private bool ClearStalePlayerSlots()
         {
-            bool changed = false;
-            if (!isWhiteRegistered || GetPlayer(true) == null)
-            {
-                if (isWhiteRegistered || whitePlayerId != -1) changed = true;
-                isWhiteRegistered = false;
-                whitePlayerId = -1;
-            }
-            if (!isBlackRegistered || GetPlayer(false) == null)
-            {
-                if (isBlackRegistered || blackPlayerId != -1) changed = true;
-                isBlackRegistered = false;
-                blackPlayerId = -1;
-            }
-            return changed;
+            bool whiteCleared = ClearStaleSeat(true);
+            return ClearStaleSeat(false) || whiteCleared;
         }
 
         /// <summary>
@@ -963,8 +1012,7 @@ namespace Emychess
         {
             VRCPlayerApi localPlayer = Networking.LocalPlayer;
             if (!Utilities.IsValid(localPlayer)) return;
-            VRCPlayerApi occupiedPlayer = GetPlayer(white);
-            if (occupiedPlayer != null && occupiedPlayer != localPlayer) return;
+            if (!MayTakeSeat(localPlayer, white)) return;
 
             // PlayerHolder carries a serialized player id + nonce. ChessManager
             // remains authoritative and acknowledges the request by syncing the
@@ -1060,23 +1108,15 @@ namespace Emychess
             if (white) whiteSeatRequestNonce = nonce;
             else blackSeatRequestNonce = nonce;
 
-            VRCPlayerApi occupiedPlayer = GetPlayer(white);
-            if (occupiedPlayer != null && occupiedPlayer != requester)
+            if (!MayTakeSeat(requester, white))
             {
                 RequestSerialization();
                 return;
             }
 
-            if (white)
-            {
-                isWhiteRegistered = true;
-                whitePlayerId = requester.playerId;
-            }
-            else
-            {
-                isBlackRegistered = true;
-                blackPlayerId = requester.playerId;
-            }
+            bool wasPaused = IsPaused();
+            SetSeat(white, requester);
+            if (wasPaused && !IsPaused()) TakeBackUnfinishedMove();
             _RefreshUI();
             RequestSerialization();
         }
@@ -1699,7 +1739,7 @@ namespace Emychess
         /// <summary>A table that waits for somebody who is away can be freed by everybody.</summary>
         private bool MayResetTable(VRCPlayerApi player)
         {
-            return MayChangeTable(player) || afkWarning.isShown;
+            return MayChangeTable(player) || afkWarning.isOverdue;
         }
 
         /// <summary>The number of moves made so far while one of the players has the move, otherwise -1.</summary>
@@ -1708,7 +1748,7 @@ namespace Emychess
         /// <summary>Whether the table waits for the player of this colour. Without turns it waits for everybody who sits there.</summary>
         public bool IsAwaited(bool white)
         {
-            return GetPlayer(white) != null && (GetTurn() < 0 || currentSide == white);
+            return GetPlayer(white) != null && !IsPaused() && (GetTurn() < 0 || currentSide == white);
         }
 
         public bool ImportPGN(string pgn)
@@ -2104,11 +2144,6 @@ namespace Emychess
             if (!inProgress || IsGameFinished() || IsReplayAnalysisActive()) return;
             Networking.SetOwner(Networking.LocalPlayer, this.gameObject);
             currentSide = !currentSide;
-            if (GetPlayer(currentSide) == null)
-            {
-                EndGameInternal(true);
-                return;
-            }
             // An offer lapses once the invited opponent answers with a move.
             if (drawOfferSide == (currentSide ? 1 : 2)) drawOfferSide = 0;
             timer._SwitchSide();
@@ -2297,19 +2332,33 @@ namespace Emychess
         [PublicAPI] public void _UndoLastMove()
         {
             VRCPlayerApi localPlayer = Networking.LocalPlayer;
-            if (!inProgress || localPlayer == null || !isRegistered(localPlayer) ||
+            if (!inProgress || IsPaused() || localPlayer == null || !isRegistered(localPlayer) ||
                 replayPlyCount <= 0 || replayFenHistory == "" || replayPly != replayPlyCount) return;
 
-            string[] snapshots = GetSnapshots();
             // A pawn waiting for its promotion is not a recorded ply yet, so only
             // that unfinished move is taken back.
-            bool promotionPending = board.GetPawnAwaitingPromotion() != null;
-            int targetPly = promotionPending ? replayPlyCount : replayPlyCount - 1;
-            if (targetPly < 0 || replayPlyCount >= snapshots.Length) return;
+            TakeBackTo(board.GetPawnAwaitingPromotion() != null ? replayPlyCount : replayPlyCount - 1);
+        }
+
+        /// <summary>
+        /// A player can disconnect in the middle of a move, for example before choosing a promotion.
+        /// They choose their move again when they are back.
+        /// </summary>
+        private void TakeBackUnfinishedMove()
+        {
+            if (anarchy || IsReplayAnalysisActive()) return;
+            if (board.GetPiecePlacement() != GetSnapshots()[replayPlyCount].Split(' ')[0]) TakeBackTo(replayPlyCount);
+        }
+
+        /// <summary>Goes back to a recorded position of the game and forgets everything after it.</summary>
+        private void TakeBackTo(int targetPly)
+        {
+            string[] snapshots = GetSnapshots();
+            if (replayPlyCount >= snapshots.Length) return;
 
             string currentFen = board.GetPiecePlacement();
             string targetFen = snapshots[targetPly];
-            Networking.SetOwner(localPlayer, gameObject);
+            Networking.SetOwner(Networking.LocalPlayer, gameObject);
             importingPgn = true;
             if (!ApplyReplayPlacement(targetFen))
             {
@@ -2324,8 +2373,11 @@ namespace Emychess
             string[] moves = replayMoveHistory == "" ? new string[0] : replayMoveHistory.Split(';');
             replayMoveHistory = JoinHistory(moves, targetPly, ";");
             if (replayMoveHistory != "") replayMoveHistory += ";";
-            if (!promotionPending) TrimLastPgnMove();
-            RestoreClockForUndo(targetPly);
+            if (targetPly < replayPlyCount)
+            {
+                TrimLastPgnMove();
+                RestoreClockForUndo(targetPly);
+            }
             picker._Hide();
 
             replayPlyCount = targetPly;
@@ -2631,10 +2683,8 @@ namespace Emychess
             picker._Hide();
             if (clearPlayers)
             {
-                isWhiteRegistered = false;
-                isBlackRegistered = false;
-                whitePlayerId = -1;
-                blackPlayerId = -1;
+                SetSeat(true, null);
+                SetSeat(false, null);
             }
             UpdateBoardSnapshot();
             _RefreshUI();
@@ -2671,15 +2721,19 @@ namespace Emychess
             _ReplaceSleepingOwners();
         }
 
-        /// <summary>Empties the seats of players who are gone. A game cannot go on without one of them.</summary>
+        /// <summary>
+        /// Empties the seats of players who are gone. During a game the seats are kept instead, and
+        /// the game is paused until they come back or somebody resets the table.
+        /// </summary>
         private void FreeAbandonedSeats()
         {
-            if (!ClearStalePlayerSlots()) return;
-            if (inProgress)
+            bool changed = ClearStalePlayerSlots();
+            if (changed && inProgress)
             {
                 EndGameInternal(true);
                 return;
             }
+            if (!changed && !IsPaused()) return;
             _RefreshUI();
             RequestSerialization();
         }

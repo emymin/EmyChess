@@ -315,6 +315,7 @@ namespace Emychess
             if (elapsed < Mathf.Max(0.02f, displayRefreshInterval)) return;
 
             lastTick = Time.time;
+            if (chessManager.IsPaused()) return;
             float previousTime = isCurrentSideWhite ? timeWhite : timeBlack;
             float newTime = previousTime - elapsed;
             CheckTimeWarnings(previousTime, newTime, isCurrentSideWhite);
