@@ -97,6 +97,9 @@ namespace Emychess
         public GameObject[] resignButtons;
         public RectTransform[] resignFills;
         public GameObject[] rematchButtons;
+        [Tooltip("Reset after a game, in the place of Resign.")]
+        public GameObject[] seatResetButtons;
+        public RectTransform[] seatResetFills;
         public GameObject[] drawPrompts;
         public Text[] drawPromptLabels;
 
@@ -111,8 +114,8 @@ namespace Emychess
         public GameObject clockSetupButtons;
         public Text gameModeLabel;
         public GameObject clearBoardPanel;
-        public GameObject restartButton;
-        public RectTransform restartFill;
+        public GameObject resetButton;
+        public RectTransform resetFill;
 
         [Header("Replay and PGN page")]
         public GameObject replayPanel;
@@ -141,7 +144,7 @@ namespace Emychess
         public Text boardScaleLabel;
         public Slider spectatorScaleSlider;
         public Text spectatorScaleLabel;
-        [Tooltip("Seconds Resign, Offer draw and Restart must be held before they run.")]
+        [Tooltip("Seconds Resign, Offer draw and Reset must be held before they run.")]
         public float holdDuration = 2f;
 
         [Header("Local 2D spectator board")]
@@ -845,11 +848,12 @@ namespace Emychess
                 seatStatuses[seat].text = GetSeatStatus(white, mine, bothSeated, gameHasEnded, isViewingHistory);
                 joinButtons[seat].SetActive(player == null && !inProgress);
                 startButtons[seat].SetActive(mine && !inProgress && bothSeated);
-                leaveButtons[seat].SetActive(mine && (!inProgress || gameHasEnded));
+                leaveButtons[seat].SetActive(mine && !inProgress);
                 drawButtons[seat].SetActive(mine && canAct && !anarchy && !drawOfferedToMe);
                 drawButtonLabels[seat].text = drawOfferSide == 0 ? "Offer draw" : "Cancel offer";
                 resignButtons[seat].SetActive(mine && canAct);
                 rematchButtons[seat].SetActive(mine && inProgress && gameHasEnded);
+                seatResetButtons[seat].SetActive(mine && inProgress && gameHasEnded);
                 drawPrompts[seat].SetActive(drawOfferedToMe);
                 VRCPlayerApi opponent = GetPlayer(!white);
                 drawPromptLabels[seat].text = (opponent == null ? "Your opponent" : opponent.displayName) + " offers a draw";
@@ -869,7 +873,7 @@ namespace Emychess
             standardModeMarker.SetActive(!anarchy && !chess960);
             chess960Marker.SetActive(chess960);
             freePlacementMarker.SetActive(anarchy);
-            restartButton.SetActive(localIsSeated && canAct);
+            resetButton.SetActive(localIsSeated && canAct);
             undoButton.SetActive(localIsSeated && inProgress && replayPlyCount > 0 && replayPly == replayPlyCount);
             boardScaleLabel.text = "Board size " + Mathf.RoundToInt(boardScale * 100f) + "%";
             boardScaleSlider.interactable = localIsSeated || !inProgress;
@@ -933,7 +937,9 @@ namespace Emychess
         [PublicAPI] public void _HoldBlackResign() { BeginHold(resignFills[1], nameof(_Resign)); }
         [PublicAPI] public void _HoldWhiteDraw() { BeginHold(drawFills[0], nameof(_OfferDraw)); }
         [PublicAPI] public void _HoldBlackDraw() { BeginHold(drawFills[1], nameof(_OfferDraw)); }
-        [PublicAPI] public void _HoldRestart() { BeginHold(restartFill, nameof(_ResetGame)); }
+        [PublicAPI] public void _HoldReset() { BeginHold(resetFill, nameof(_ResetGame)); }
+        [PublicAPI] public void _HoldWhiteSeatReset() { BeginHold(seatResetFills[0], nameof(_ResetTable)); }
+        [PublicAPI] public void _HoldBlackSeatReset() { BeginHold(seatResetFills[1], nameof(_ResetTable)); }
 
         private string GraveyardSymbol(string type)
         {
@@ -1568,12 +1574,7 @@ namespace Emychess
             if (!Utilities.IsValid(localPlayer)) return;
             VRCPlayerApi seatedPlayer = GetPlayer(white);
             if (seatedPlayer != localPlayer) return;
-            if (inProgress)
-            {
-                // A running game must be resigned first. Leaving a finished one clears the table.
-                if (!IsGameFinished()) return;
-                EndGameInternal(false);
-            }
+            if (inProgress) return; // the table has to be reset first
 
             if (Networking.IsOwner(gameObject))
             {
@@ -3013,6 +3014,16 @@ namespace Emychess
             timer._SetTime(whiteTime, true);
             timer._SetTime(blackTime, false);
             _StartGame();
+        }
+
+        /// <summary>
+        /// Brings the table back to the setup after a game. Both players keep their
+        /// seats and can change the mode and the time, start again or leave.
+        /// </summary>
+        [PublicAPI] public void _ResetTable()
+        {
+            if (!IsGameFinished() || !isRegistered(Networking.LocalPlayer)) return;
+            EndGameInternal(false);
         }
 
         [PublicAPI] public void _StartGame()
