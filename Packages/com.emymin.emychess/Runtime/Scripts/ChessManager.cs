@@ -122,6 +122,10 @@ namespace Emychess
         public Button replayNextButton;
         public Button replayLastButton;
         public GameObject pgnPanel;
+        [Tooltip("Import box and button, shown while a PGN can be loaded.")]
+        public GameObject pgnImportControls;
+        [Tooltip("Shown in their place while it cannot.")]
+        public GameObject pgnImportClosed;
         public InputField pgnInputField;
         public InputField pgnOutputField;
         public Text pgnOutputText;
@@ -857,6 +861,9 @@ namespace Emychess
             bool replayPage = replayModeVisible || (inProgress && isViewingHistory);
             menuPanel.SetActive(menuVisible);
             pgnPanel.SetActive(replayModeVisible && !menuVisible);
+            bool canImport = CanImportPgn();
+            pgnImportControls.SetActive(canImport);
+            pgnImportClosed.SetActive(!canImport);
             replayPanel.SetActive(replayPage && !menuVisible);
             setupPanel.SetActive(!inProgress && !replayPage);
             clockSetupButtons.SetActive(!inProgress);
@@ -2096,8 +2103,24 @@ namespace Emychess
             return false;
         }
 
+        /// <summary>
+        /// A PGN replaces the board, so it can only be loaded while no game is on.
+        /// Once someone sits at the table, only the seated players can load one.
+        /// </summary>
+        private bool CanImportPgn()
+        {
+            VRCPlayerApi localPlayer = Networking.LocalPlayer;
+            if (inProgress || startPositionSafetyPending || localPlayer == null) return false;
+            return isRegistered(localPlayer) || (!isWhiteRegistered && !isBlackRegistered);
+        }
+
         public bool ImportPGN(string pgn)
         {
+            if (!CanImportPgn())
+            {
+                SetLogText("A PGN can only be imported when nobody is playing.");
+                return false;
+            }
             if (pgn == null || pgn.Trim() == "") return RejectPgn("Invalid PGN: empty input.");
             string importedRank = StandardStartRank;
             string setup = ExtractPgnTag(pgn, "FEN").Split(' ')[0];

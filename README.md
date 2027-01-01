@@ -11,14 +11,15 @@ Featuring:
 - Standard mode with legal move checking and game over states
 - Chess 960 mode, which draws a new starting position each time it is chosen
 - Support for castling, pawn promotion and en passant
-- Synced clock with time and increment buttons and bars that show the time left
+- Synced clock with time and increment buttons, a separate time for each player if wanted, and bars that show the time left
 - Name plates, draw offers, resign, rematch, replay and PGN import/export around the board
 - Evaluation bar, captured pieces and an optional 2D board
 - Free placement mode without move checking, where pieces can be added and removed
 
 ## How to play
 - Sit down with `Play White` or `Play Black`, then pick a mode on the strip across the board. It disappears when the game starts
-- `-` and `+` set the time for both players, `<` and `>` set the increment. Tapping one clock changes only that player's time
+- `-` and `+` set the time for both players, `<` and `>` set the increment. `Split` gives each player their own `-` and `+`, `Merge` goes back to one shared time
+- `Menu`, then `Replay / PGN` loads a PGN. This works only while no game is being played; export always works
 - In Chess 960, castle by moving the king onto your own rook. Choose the mode again for another starting position
 
 ## Setup

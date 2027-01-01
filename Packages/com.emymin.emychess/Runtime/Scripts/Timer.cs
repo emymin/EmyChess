@@ -27,6 +27,8 @@ namespace Emychess
         public bool isCurrentSideWhite;
         [UdonSynced][HideInInspector]
         public float incrementSeconds;
+        [UdonSynced][HideInInspector]
+        public bool splitTime;
 
         public ChessManager chessManager;
         public Text displayWhite;
@@ -35,6 +37,11 @@ namespace Emychess
         public RectTransform timeLeftWhite;
         public RectTransform timeLeftBlack;
         public Text incrementDisplay;
+        [Tooltip("Buttons for one time that both players share, shown unless the time is split.")]
+        public GameObject sharedTimeButtons;
+        [Tooltip("Buttons for each player's own time, shown while the time is split.")]
+        public GameObject splitTimeButtons;
+        public Text splitLabel;
 
         [Header("Performance")]
         [Tooltip("Clock UI update rate while running. The clock value still uses Time.time, so throttling does not reduce accuracy.")]
@@ -99,6 +106,9 @@ namespace Emychess
             timeLeftWhite.anchorMin = new Vector2(1f - GetTimeLeft(timeWhite, startingTimeWhite), 0f);
             timeLeftBlack.anchorMax = new Vector2(GetTimeLeft(timeBlack, startingTimeBlack), 1f);
             incrementDisplay.text = incrementSeconds < 1f ? "No increment" : "+" + Mathf.RoundToInt(incrementSeconds) + "s per move";
+            sharedTimeButtons.SetActive(!splitTime);
+            splitTimeButtons.SetActive(splitTime);
+            splitLabel.text = splitTime ? "Merge" : "Split";
         }
         public override void OnDeserialization()
         {
@@ -174,17 +184,31 @@ namespace Emychess
         [PublicAPI] public void _TimeDown() { StepBothClocks(false); }
         [PublicAPI] public void _TimeUp() { StepBothClocks(true); }
 
-        private void CyclePreset(bool white)
+        /// <summary>
+        /// Switches between one shared time and a separate time for each player.
+        /// The clock only runs with a time on both sides, so splitting sets one if
+        /// there is none yet. Merging gives both players the longer time.
+        /// </summary>
+        [PublicAPI] public void _ToggleSplitTime()
         {
             if (!CanSetUpClock()) return;
-            float current = white ? timeWhite : timeBlack;
-            float next = StepPreset(timePresets, current, true);
-            _SetTime(next > current ? next : 0f, white);
+            Networking.SetOwner(Networking.LocalPlayer, gameObject);
+            splitTime = !splitTime;
+            float time = Mathf.Max(timeWhite, timeBlack);
+            _SetTimeBothSides(splitTime && time <= 0f ? timePresets[1] : time);
         }
 
-        /// <summary>Changes one player's clock alone, for games with a time handicap.</summary>
-        [PublicAPI] public void _CycleWhitePreset() { CyclePreset(true); }
-        [PublicAPI] public void _CycleBlackPreset() { CyclePreset(false); }
+        private void StepOneClock(bool white, bool up)
+        {
+            if (!CanSetUpClock() || !splitTime) return;
+            float time = StepPreset(timePresets, white ? timeWhite : timeBlack, up);
+            if (time > 0f) _SetTime(time, white);
+        }
+
+        [PublicAPI] public void _WhiteTimeDown() { StepOneClock(true, false); }
+        [PublicAPI] public void _WhiteTimeUp() { StepOneClock(true, true); }
+        [PublicAPI] public void _BlackTimeDown() { StepOneClock(false, false); }
+        [PublicAPI] public void _BlackTimeUp() { StepOneClock(false, true); }
 
         public void _RestoreClockState(float whiteTime, float blackTime, bool whiteSide, bool started)
         {
@@ -233,6 +257,7 @@ namespace Emychess
             minuteWarnedWhite = minuteWarnedBlack = false;
             tenSecondWarnedWhite = tenSecondWarnedBlack = false;
             _SetTimeBothSides(time);
+            splitTime = false;
             isStarted = false;
             isCurrentSideWhite = true;
             _RefreshDisplay();
