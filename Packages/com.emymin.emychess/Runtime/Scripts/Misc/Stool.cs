@@ -6,8 +6,8 @@ using VRC.SDKBase;
 namespace Emychess.Misc
 {
     /// <summary>
-    /// A stool in front of one seat that lifts short players to the board. A slider on the table
-    /// sets its height for everybody.
+    /// A stool in front of one seat that lifts short players to the board. Nobody sees it, it is
+    /// only a collider. A slider on the table sets its height for everybody.
     /// </summary>
     [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
     public class Stool : UdonSharpBehaviour
@@ -18,11 +18,8 @@ namespace Emychess.Misc
         [Tooltip("The slider and its label. ChessManager hides them while somebody else has the seat.")]
         public GameObject controls;
 
-        [Header("What players stand on, hidden while the stool is down")]
-        public GameObject step;
-        [Tooltip("One unit high. It is stretched from the floor to the plate.")]
+        [Tooltip("What players stand on. It is one unit high and gets stretched up from the floor. Inactive while the stool is down.")]
         public BoxCollider body;
-        public Transform plate;
 
         [Tooltip("Metres per second. Slow enough to be comfortable in VR.")]
         public float speed = 0.25f;
@@ -86,10 +83,8 @@ namespace Emychess.Misc
 
         private void Place()
         {
-            float units = height / transform.lossyScale.y;
-            step.SetActive(height > 0f);
-            body.transform.localScale = new Vector3(1f, units, 1f);
-            plate.localPosition = new Vector3(0f, units, 0f);
+            body.gameObject.SetActive(height > 0f);
+            body.transform.localScale = new Vector3(1f, height / transform.lossyScale.y, 1f);
         }
 
         /// <summary>
