@@ -962,7 +962,7 @@ namespace Emychess
         public string GetPuzzleNote()
         {
             if (!puzzles) return "";
-            return inProgress ? "Best " + puzzleBestScore : "Solve all you can";
+            return inProgress ? "Best " + puzzleBestScore : "Your best: " + puzzleRush.GetBestScore(puzzleDifficulty);
         }
         #endregion
 
