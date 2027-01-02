@@ -8,7 +8,7 @@ namespace Emychess.Misc
 {
     /// <summary>
     /// The "Match History" wall board. One board follows any number of chess tables, shows their last
-    /// games with the newest on top, and exports them as one PGN.
+    /// games with the newest on top, and exports one of them or all as PGN.
     /// </summary>
     /// <remarks>
     /// The owner of a table adds the game that ended there. Two tables that finish at the same moment can
@@ -21,14 +21,7 @@ namespace Emychess.Misc
         public ChessManager[] tables;
 
         [Header("One element per row, top to bottom")]
-        public GameObject[] rows;
-        public Text[] whiteNames;
-        public Text[] blackNames;
-        public Text[] results;
-        [Header("Colours of the result")]
-        public Color whiteWinColor = Color.white;
-        public Color blackWinColor = Color.black;
-        public Color drawColor = Color.gray;
+        public MatchRow[] rows;
 
         [Header("Export")]
         public GameObject list;
@@ -41,7 +34,7 @@ namespace Emychess.Misc
         private const char GameSeparator = '\u001E';
         private const char FieldSeparator = '\u001F';
 
-        /// <summary>Newest first. The fields of a game are its id, White, Black, the result and the PGN.</summary>
+        /// <summary>Newest first. The fields of a game are White, Black, the result and the PGN.</summary>
         [UdonSynced] private string games = "";
         /// <summary>For each table, the id of the game that has been added already.</summary>
         [UdonSynced] private int[] addedGames = new int[0];
@@ -73,71 +66,60 @@ namespace Emychess.Misc
             {
                 ChessManager table = tables[i];
                 if (table == null || table.gameId == 0 || !Networking.IsOwner(table.gameObject)) continue;
-                bool finished = table.pgnResult != "*";
-                if (finished == (addedGames[i] == table.gameId)) continue;
+                if (table.pgnResult == "*" || addedGames[i] == table.gameId) continue;
 
-                // A game that goes on after Undo is taken off the list until it ends again.
                 Networking.SetOwner(Networking.LocalPlayer, gameObject);
-                games = WithoutGame(table.gameId.ToString(), finished ? Describe(table) : "");
-                addedGames[i] = finished ? table.gameId : 0;
+                AddGame(table);
+                addedGames[i] = table.gameId;
                 Refresh();
                 RequestSerialization();
             }
         }
 
-        private string Describe(ChessManager table)
+        /// <summary>Puts the last game of a table on top. The oldest one makes room if every row is used.</summary>
+        private void AddGame(ChessManager table)
         {
-            return table.gameId.ToString() + FieldSeparator + table.pgnWhiteName + FieldSeparator + table.pgnBlackName +
-                   FieldSeparator + table.pgnResult + FieldSeparator + table.ExportPgnWithoutClocks();
-        }
-
-        /// <summary>The list without the given game, below a new one if there is one, cut to the number of rows.</summary>
-        private string WithoutGame(string id, string newGame)
-        {
-            string result = newGame;
-            int count = newGame == "" ? 0 : 1;
-            foreach (string game in games.Split(GameSeparator))
-            {
-                if (game == "" || game.Split(FieldSeparator)[0] == id || count == rows.Length) continue;
-                result += count == 0 ? game : GameSeparator + game;
-                count++;
-            }
-            return result;
+            string game = table.pgnWhiteName + FieldSeparator + table.pgnBlackName + FieldSeparator +
+                          table.pgnResult + FieldSeparator + table.ExportPgnWithoutClocks();
+            string[] older = games.Split(GameSeparator);
+            games = games == "" ? game : game + GameSeparator + Notation.Join(older, rows.Length - 1, GameSeparator.ToString());
         }
 
         private void Refresh()
         {
             string[] shown = games.Split(GameSeparator);
-            for (int i = 0; i < rows.Length; i++)
-            {
-                bool used = i < shown.Length && shown[i] != "";
-                rows[i].SetActive(used);
-                if (!used) continue;
-                string[] fields = shown[i].Split(FieldSeparator);
-                whiteNames[i].text = fields[1];
-                blackNames[i].text = fields[2];
-                bool whiteWon = fields[3] == "1-0";
-                bool blackWon = fields[3] == "0-1";
-                results[i].text = whiteWon ? "[White Win]" : blackWon ? "[Black Win]" : "[Draw]";
-                results[i].color = whiteWon ? whiteWinColor : blackWon ? blackWinColor : drawColor;
-            }
+            for (int i = 0; i < rows.Length; i++) rows[i]._Show(i < shown.Length ? shown[i].Split(FieldSeparator) : new string[0]);
         }
 
-        /// <summary>Swaps the list for a text box with every game on it, for this player only.</summary>
+        /// <summary>Opens the text box with every game, or goes back to the list.</summary>
         [PublicAPI] public void _ToggleExport()
         {
-            bool export = !exportPage.activeSelf;
-            exportPage.SetActive(export);
-            list.SetActive(!export);
-            exportButtonLabel.text = export ? "Back to the list" : "Export PGN";
-            if (!export) return;
+            if (exportPage.activeSelf)
+            {
+                ShowExportPage(false);
+                return;
+            }
 
             string pgn = "";
             foreach (string game in games.Split(GameSeparator))
             {
-                if (game != "") pgn += (pgn == "" ? "" : "\n\n") + game.Split(FieldSeparator)[4];
+                if (game != "") pgn += (pgn == "" ? "" : "\n\n") + game.Split(FieldSeparator)[3];
             }
-            exportField.text = pgn == "" ? "No finished games yet." : pgn;
+            _ExportPgn(pgn == "" ? "No finished games yet." : pgn);
+        }
+
+        /// <summary>Swaps the list for a text box with this PGN, for this player only.</summary>
+        public void _ExportPgn(string pgn)
+        {
+            exportField.text = pgn;
+            ShowExportPage(true);
+        }
+
+        private void ShowExportPage(bool visible)
+        {
+            exportPage.SetActive(visible);
+            list.SetActive(!visible);
+            exportButtonLabel.text = visible ? "Back to the list" : "Export all";
         }
     }
 }

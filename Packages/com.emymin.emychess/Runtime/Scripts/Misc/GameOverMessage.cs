@@ -6,7 +6,7 @@ using VRC.SDKBase;
 namespace Emychess.Misc
 {
     /// <summary>
-    /// The result of the game, and the sign above the clock that shows it to everyone
+    /// The result of the game, and the sign above the middle of the board that shows it to everyone
     /// </summary>
     [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
     public class GameOverMessage : UdonSharpBehaviour
@@ -28,7 +28,7 @@ namespace Emychess.Misc
         [UdonSynced][HideInInspector]
         public bool winningSide;
         public ChessManager chessManager;
-        [Tooltip("The sign above the clock. Everyone sees it.")]
+        [Tooltip("The sign above the middle of the board. Everyone sees it.")]
         public GameObject uiParent;
         public Text statusMessage;
 
@@ -40,7 +40,8 @@ namespace Emychess.Misc
 
         public void _Refresh()
         {
-            uiParent.SetActive(gameOverState != NotOver);
+            // It steps aside while the players look at other moves, so that it never stands in front of them.
+            uiParent.SetActive(gameOverState != NotOver && chessManager.IsAtLastMove());
             statusMessage.text = GetMessage();
         }
 

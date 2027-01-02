@@ -89,6 +89,11 @@ namespace Emychess
         [UdonSynced][HideInInspector] public int replayPly;
         [UdonSynced][HideInInspector] public int replayPlyCount;
         /// <summary>
+        /// The moves that were tried out from the recorded position at <see cref="replayPly"/>, each as "|from,to,FEN after it".
+        /// Empty while the recorded game itself is on the board.
+        /// </summary>
+        [UdonSynced][HideInInspector] public string triedMoves = "";
+        /// <summary>
         /// The FEN of the starting position, then for every move only what it changed, because all
         /// of this is sent again after each move. Read it with <see cref="GetSnapshots"/>.
         /// </summary>
@@ -117,11 +122,9 @@ namespace Emychess
         public RectTransform[] resignFills;
         public GameObject[] rematchButtons;
         public Text[] rematchButtonLabels;
-        public GameObject[] drawPrompts;
-        public Text[] drawPromptLabels;
         public Stool[] stools;
 
-        [Header("Game modes, across the middle of the board until the game starts")]
+        [Header("Above the middle of the board: the game modes until the game starts")]
         public GameObject setupPanel;
         public GameObject standardModeMarker;
         public GameObject chess960Marker;
@@ -131,7 +134,11 @@ namespace Emychess
         public GameObject difficultyButtons;
         public GameObject[] difficultyMarkers;
 
-        [Header("Clock side: one page of the floating screen shows at a time")]
+        [Header("Above the middle of the board: a draw offer of the opponent")]
+        public GameObject drawPrompt;
+        public Text drawPromptLabel;
+
+        [Header("Clock side")]
         [Tooltip("Buttons that change the time and the increment.")]
         public GameObject clockSetupButtons;
         public Text gameModeLabel;
@@ -139,8 +146,10 @@ namespace Emychess
         public GameObject resetButton;
         public RectTransform resetFill;
 
-        [Header("Replay and PGN page")]
+        [Header("Above the middle of the board: replay and PGN page")]
         public GameObject replayPanel;
+        [Tooltip("Takes back a move that was tried out in the replay.")]
+        public Button replayUndoButton;
         public Text replayStatusText;
         public Slider replaySlider;
         public Button replayFirstButton;
@@ -255,6 +264,8 @@ namespace Emychess
         private bool shownTurned;
 
         private const string PieceLetters = "PNBRQ";
+        /// <summary>The squares of a position that no move led to.</summary>
+        private const string NoMove = "0,0";
         private int[] pieceValues = { 1, 3, 3, 5, 9 };
         private float evalBarStart;
         private float evalBarTarget = 0.5f;
@@ -355,10 +366,13 @@ namespace Emychess
             return replayPlyCount > 0 && (replayPly < replayPlyCount || !IsPlaying() || pgnResult != "*");
         }
 
-        /// <summary>Whether moves are possible at all, in the game or while the players look at the last one.</summary>
+        /// <summary>Whether the last recorded position is on the board, not an earlier one or a move that is only tried out.</summary>
+        public bool IsAtLastMove() { return replayPly == replayPlyCount && triedMoves == ""; }
+
+        /// <summary>Whether moves are possible at all, in the game or to try them out in the replay.</summary>
         public bool CanMovePieces()
         {
-            return !IsGameFinished() && !IsPaused() && (inProgress || replayPlyCount > 0);
+            return !IsPaused() && (IsPlaying() || IsReplayAnalysisActive());
         }
 
         /// <summary>Whether the local player can take the pieces of a side now.</summary>
@@ -399,10 +413,12 @@ namespace Emychess
             return !IsPlaying() && MayChangeTable(Networking.LocalPlayer);
         }
 
+        /// <summary>In the replay only tried moves can be taken back, so a finished game keeps its result.</summary>
         private bool CanUndo()
         {
-            return inProgress && !IsPaused() && isRegistered(Networking.LocalPlayer) &&
-                   replayPlyCount > 0 && replayPly == replayPlyCount;
+            if (!CanMovePieces() || !isRegistered(Networking.LocalPlayer)) return false;
+            if (!IsReplayAnalysisActive()) return replayPlyCount > 0;
+            return triedMoves != "" || board.GetPawnAwaitingPromotion() != null;
         }
         #endregion
 
@@ -720,6 +736,7 @@ namespace Emychess
             pgnResult = "*";
             replayPly = 0;
             replayPlyCount = 0;
+            triedMoves = "";
             replayFenHistory = "";
             replayMoveHistory = "";
             halfmoveClock = 0;
@@ -863,6 +880,8 @@ namespace Emychess
         public void SetFinalResult(int result, bool winningSide)
         {
             pgnResult = Notation.GetResult(result, winningSide);
+            // A piece that was picked up for the next move goes back.
+            board._Deselect();
         }
         #endregion
 
@@ -932,7 +951,7 @@ namespace Emychess
         public void _ShowPuzzle(string fen, string firstMove)
         {
             ResetMoves();
-            GoToPosition(fen, 0);
+            ShowPosition(fen, NoMove);
             solverPlaysWhite = !currentSide;
             _PlayOpponentMove(firstMove);
         }
@@ -1003,23 +1022,23 @@ namespace Emychess
 
         private void AnswerDrawOffer(string ownerEvent, string message)
         {
-            int invitedSide = GetInvitedDrawSide(Networking.LocalPlayer);
-            if (!IsPlaying() || invitedSide == 0)
+            if (!IsOfferedDraw())
             {
                 SetLogText("There is no draw offer for you to answer.");
                 return;
             }
-            drawPrompts[invitedSide - 1].SetActive(false);
+            drawPrompt.SetActive(false);
             SetLogText(message);
             AskOwner(ownerEvent);
         }
 
-        /// <summary>Alone in ClientSim the same player can have both seats, so this starts from the offer and not from the player.</summary>
-        private int GetInvitedDrawSide(VRCPlayerApi player)
+        /// <summary>
+        /// Whether the local player is asked to agree to a draw. Alone in ClientSim the same player can have both seats,
+        /// so this starts from the offer and not from the player.
+        /// </summary>
+        private bool IsOfferedDraw()
         {
-            if (drawOfferSide == 1 && GetPlayer(false) == player) return 2;
-            if (drawOfferSide == 2 && GetPlayer(true) == player) return 1;
-            return 0;
+            return IsPlaying() && drawOfferSide != 0 && GetPlayer(drawOfferSide == 2) == Networking.LocalPlayer;
         }
 
         public void AcceptDrawOwner()
@@ -1099,6 +1118,7 @@ namespace Emychess
         private void CompleteTurn()
         {
             if (!anarchy) currentSide = !currentSide;
+            if (IsReplayAnalysisActive()) NoteTriedMove();
             if (!anarchy && !puzzles && !IsReplayAnalysisActive()) FinishMove();
             if (puzzles) JudgePuzzleMove();
             PublishPosition();
@@ -1270,24 +1290,25 @@ namespace Emychess
             return now.Year.ToString("D4") + "." + now.Month.ToString("D2") + "." + now.Day.ToString("D2");
         }
 
+        /// <summary>Takes back the last move of the game, or in the replay the last move that was tried out.</summary>
         [PublicAPI] public void _UndoLastMove()
         {
             if (!CanUndo()) return;
-            // A pawn waiting for its promotion is not recorded yet, so only that unfinished move is taken back.
-            TakeBackTo(board.GetPawnAwaitingPromotion() != null ? replayPlyCount : replayPlyCount - 1);
+            // A pawn waiting for its promotion is not noted yet, so only that unfinished move is taken back.
+            bool unfinished = board.GetPawnAwaitingPromotion() != null;
+            if (IsReplayAnalysisActive()) TakeBackTriedMove(unfinished);
+            else TakeBackTo(unfinished ? replayPlyCount : replayPlyCount - 1);
         }
 
-        /// <summary>Goes back to a recorded position of the game and forgets everything after it.</summary>
+        /// <summary>Goes back to a recorded position of the running game and forgets everything after it.</summary>
         private void TakeBackTo(int ply)
         {
             string target = GetSnapshots()[ply];
             RestoreCapturedPiece(target);
             if (ply < replayPlyCount) ForgetLastMove(ply);
-            pgnResult = "*";
             drawOfferSide = 0;
-            gameOverMessage._Reset();
             picker._Hide();
-            GoToPosition(target, ply);
+            GoToPly(ply);
             SetLogText("Undid the previous move.");
             PublishPosition();
         }
@@ -1358,7 +1379,7 @@ namespace Emychess
             int previousPly = replayPly;
             string[] snapshots = GetSnapshots();
             picker._Hide();
-            GoToPosition(snapshots[ply], ply);
+            GoToPly(ply);
             SavePosition();
             _RefreshUI();
             SetLogText("PGN replay: " + replayPly + " / " + replayPlyCount);
@@ -1366,23 +1387,56 @@ namespace Emychess
             if (ply != previousPly) PlayReplaySounds(snapshots, Mathf.Max(ply, previousPly));
         }
 
-        /// <summary>Shows a recorded position, with its turn, its counters and the move that led to it.</summary>
-        private void GoToPosition(string fen, int ply)
+        /// <summary>Goes to a recorded position. Moves that were tried out are forgotten.</summary>
+        private void GoToPly(int ply)
         {
+            replayPly = ply;
+            triedMoves = "";
+            ShowReplayPosition();
+        }
+
+        /// <summary>Shows the position after the last tried move, without one the recorded position.</summary>
+        private void ShowReplayPosition()
+        {
+            string fen = GetSnapshots()[replayPly];
+            string move = replayPly > 0 ? replayMoveHistory.Split(';')[replayPly - 1] : NoMove;
+            if (triedMoves != "")
+            {
+                move = triedMoves.Substring(triedMoves.LastIndexOf('|') + 1);
+                fen = move.Split(',')[2];
+            }
+            ShowPosition(fen, move);
+        }
+
+        /// <summary>Shows a position, with its turn, its counters and the squares of the move that led to it.</summary>
+        private void ShowPosition(string fen, string move)
+        {
+            string[] squares = move.Split(',');
+            lastMoveFrom = (byte)int.Parse(squares[0]);
+            lastMoveTo = (byte)int.Parse(squares[1]);
+            hasLastMove = lastMoveFrom != lastMoveTo;
             string[] fields = fen.Split(' ');
             currentSide = fields[1] == "w";
             halfmoveClock = int.Parse(fields[4]);
             fullmoveNumber = int.Parse(fields[5]);
             pendingSan = "";
-            replayPly = ply;
-            hasLastMove = ply > 0;
-            if (hasLastMove)
-            {
-                string[] squares = replayMoveHistory.Split(';')[ply - 1].Split(',');
-                lastMoveFrom = (byte)int.Parse(squares[0]);
-                lastMoveTo = (byte)int.Parse(squares[1]);
-            }
             board._SetUpPosition(fen);
+        }
+
+        /// <summary>A move in the replay is no part of the game. It stays until Undo or the replay buttons take it back.</summary>
+        private void NoteTriedMove()
+        {
+            triedMoves += "|" + lastMoveFrom + "," + lastMoveTo + "," + board.GetFENString(currentSide, halfmoveClock, fullmoveNumber);
+        }
+
+        /// <summary>Goes back by one tried move. Before the first one stands the recorded game.</summary>
+        private void TakeBackTriedMove(bool unfinished)
+        {
+            if (!unfinished) triedMoves = triedMoves.Substring(0, triedMoves.LastIndexOf('|'));
+            picker._Hide();
+            ShowReplayPosition();
+            SetLogText(triedMoves == "" ? "Back in the recorded game." : "Took back a tried move.");
+            PublishPosition();
         }
 
         /// <summary>Sounds like the move that was made or taken back.</summary>
@@ -1680,8 +1734,6 @@ namespace Emychess
             startButtons[seat].SetActive(mine && !inProgress && (puzzles || opponent != null));
             drawButtons[seat].SetActive(mine && canAct && !anarchy && !puzzles && !drawOffered);
             drawButtonLabels[seat].text = drawOfferSide == 0 ? "Offer draw" : "Cancel offer";
-            drawPrompts[seat].SetActive(drawOffered);
-            drawPromptLabels[seat].text = (opponent == null ? "Your opponent" : opponent.displayName) + " offers a draw";
             resignButtons[seat].SetActive(mine && canAct && !puzzles);
             rematchButtons[seat].SetActive(mine && inProgress && IsGameFinished());
             rematchButtonLabels[seat].text = puzzles ? "Try again" : "Rematch";
@@ -1700,14 +1752,15 @@ namespace Emychess
         private void RefreshPages(bool seated, bool canAct)
         {
             bool replayPage = replayModeVisible || (inProgress && IsReplayAnalysisActive());
-            bool pgnPage = replayModeVisible && !menuVisible;
             bool canImport = CanImportPgn();
             menuPanel.SetActive(menuVisible);
-            replayPanel.SetActive(replayPage && !menuVisible);
-            pgnPanel.SetActive(pgnPage);
+            replayPanel.SetActive(replayPage);
+            pgnPanel.SetActive(replayModeVisible);
             pgnImportControls.SetActive(canImport);
             pgnImportClosed.SetActive(!canImport);
-            if (pgnPage) RefreshPgn();
+            if (replayModeVisible) RefreshPgn();
+            drawPrompt.SetActive(canAct && IsOfferedDraw());
+            drawPromptLabel.text = GetSeatName(drawOfferSide == 1) + " offers a draw";
 
             bool centreFree = !replayPage && !afkWarning.isOverdue;
             setupPanel.SetActive(!inProgress && centreFree);
@@ -1718,13 +1771,10 @@ namespace Emychess
             gameModeLabel.text = GetGameModeName();
             clockSetupButtons.SetActive(!inProgress && !puzzles);
             difficultyButtons.SetActive(MayChangeDifficulty() && centreFree);
-            // They turn towards the seat of the local player, also while the board itself is turned.
-            bool atBlackSeat = seated && GetPlayer(true) != Networking.LocalPlayer;
-            difficultyButtons.transform.localRotation = Quaternion.Euler(0f, atBlackSeat != shownTurned ? 180f : 0f, 0f);
             for (int i = 0; i < difficultyMarkers.Length; i++) difficultyMarkers[i].SetActive(i == puzzleDifficulty);
-            resetBoardPanel.SetActive(anarchy && canAct && seated && !replayPage && !menuVisible);
+            resetBoardPanel.SetActive(anarchy && canAct && seated && !menuVisible);
             resetButton.SetActive(MayResetTable(Networking.LocalPlayer));
-            undoButton.SetActive(CanUndo());
+            undoButton.SetActive(CanUndo() && !IsReplayAnalysisActive());
             boardScaleLabel.text = "Board size " + Mathf.RoundToInt(boardScale * 100f) + "%";
             boardScaleSlider.interactable = seated || !inProgress;
         }
@@ -1748,14 +1798,18 @@ namespace Emychess
 
         private void RefreshReplayControls(bool seated)
         {
-            replayStatusText.text = replayPly + " / " + replayPlyCount;
+            bool tried = triedMoves != "";
+            string triedCount = tried ? "  +" + Notation.CountSymbol(triedMoves, "|") : "";
+            replayStatusText.text = replayPly + " / " + replayPlyCount + triedCount;
             // Go to zero first: lowering the maximum below the current value would fire the slider event.
             replaySlider.SetValueWithoutNotify(0f);
             replaySlider.maxValue = Mathf.Max(1, replayPlyCount);
             replaySlider.SetValueWithoutNotify(replayPly);
             bool canControl = seated && replayPlyCount > 0;
-            bool canGoBack = canControl && replayPly > 0;
-            bool canGoOn = canControl && replayPly < replayPlyCount;
+            // After a tried move every button leads back to the recorded game.
+            bool canGoBack = canControl && (tried || replayPly > 0);
+            bool canGoOn = canControl && (tried || replayPly < replayPlyCount);
+            replayUndoButton.interactable = CanUndo() && IsReplayAnalysisActive();
             replaySlider.interactable = canControl;
             replayFirstButton.interactable = canGoBack;
             replayPreviousButton.interactable = canGoBack;

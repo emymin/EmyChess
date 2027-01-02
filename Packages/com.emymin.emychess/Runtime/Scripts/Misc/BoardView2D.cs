@@ -48,7 +48,7 @@ namespace Emychess.Misc
 
         [Header("VR hands")]
         [Tooltip("In VR the view can only be grabbed by a hand within this distance of it, in metres.")]
-        public float grabDistance = 0.1f;
+        public float grabDistance = 0.05f;
         [Tooltip("The view stays on the wrist when it is let go within this distance of it, in metres.")]
         public float wristDistance = 0.1f;
 
@@ -73,6 +73,8 @@ namespace Emychess.Misc
         {
             openPosition = view.transform.localPosition;
             viewCollider = view.GetComponent<Collider>();
+            // In VR a hand has to be at the view, so no grab beam reaches for it. On desktop the mouse takes it from the seat.
+            if (Networking.LocalPlayer.IsUserInVR()) view.proximity = grabDistance;
             view.gameObject.SetActive(false);
             face.gameObject.SetActive(false);
             wristHint.text = "";
