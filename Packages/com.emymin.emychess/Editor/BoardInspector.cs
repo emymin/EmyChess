@@ -25,7 +25,6 @@ namespace Emychess{
         private SerializedProperty pieces_parent;
         private SerializedProperty whitePieceMaterial;
         private SerializedProperty blackPieceMaterial;
-        private SerializedProperty ghostMaterial;
         private SerializedProperty currentRules;
         private SerializedProperty board_renderer;
         private SerializedProperty pieceMovedClip;
@@ -47,7 +46,6 @@ namespace Emychess{
             pieces_parent = serializedObject.FindProperty(nameof(Board.pieces_parent));
             whitePieceMaterial = serializedObject.FindProperty(nameof(Board.whitePieceMaterial));
             blackPieceMaterial = serializedObject.FindProperty(nameof(Board.blackPieceMaterial));
-            ghostMaterial = serializedObject.FindProperty(nameof(Board.ghostMaterial));
             currentRules = serializedObject.FindProperty(nameof(Board.currentRules));
             board_renderer = serializedObject.FindProperty(nameof(Board.board_renderer));
             pieceMovedClip = serializedObject.FindProperty(nameof(Board.pieceMovedClip));
@@ -137,7 +135,6 @@ namespace Emychess{
             EditorGUILayout.PropertyField(pieces_parent);
             EditorGUILayout.PropertyField(whitePieceMaterial);
             EditorGUILayout.PropertyField(blackPieceMaterial);
-            EditorGUILayout.PropertyField(ghostMaterial);
             EditorGUILayout.PropertyField(board_renderer);
             EditorGUILayout.PropertyField(pieceMovedClip);
             EditorGUILayout.PropertyField(pieceCapturedClip);
