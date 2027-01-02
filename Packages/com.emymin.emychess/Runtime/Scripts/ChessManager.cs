@@ -116,6 +116,7 @@ namespace Emychess
         public GameObject[] rematchButtons;
         public GameObject[] drawPrompts;
         public Text[] drawPromptLabels;
+        public Stool[] stools;
 
         [Header("Game modes, across the middle of the board until the game starts")]
         public GameObject setupPanel;
@@ -488,6 +489,7 @@ namespace Emychess
                 drawButtons[seat].SetActive(mine && canAct && !anarchy && !drawOfferedToMe);
                 drawButtonLabels[seat].text = drawOfferSide == 0 ? "Offer draw" : "Cancel offer";
                 resignButtons[seat].SetActive(mine && canAct);
+                stools[seat].controls.SetActive(mine || player == null);
                 rematchButtons[seat].SetActive(mine && inProgress && gameHasEnded);
                 drawPrompts[seat].SetActive(drawOfferedToMe);
                 VRCPlayerApi opponent = GetPlayer(!white);
@@ -2554,6 +2556,7 @@ namespace Emychess
             EndGameInternal(true);
             timer.incrementSeconds = 0f;
             SetUpBoard(false, false);
+            foreach (Stool stool in stools) stool._Lower();
         }
 
         [PublicAPI] public void _StartGame()
