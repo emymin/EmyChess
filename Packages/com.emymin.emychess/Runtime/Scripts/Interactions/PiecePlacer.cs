@@ -38,6 +38,8 @@ namespace Emychess.Interactions
             board._SelectPlacer(this);
         }
 
+        public override void OnPickup() { board.clickSound.Play(); }
+
         public override void OnDrop()
         {
             Vector2 square = board._GetSquareAt(transform.position);
@@ -61,6 +63,7 @@ namespace Emychess.Interactions
         public void _Place(int x, int y)
         {
             if (board.isValidCoordinate(x, y)) board.chessManager._PlacePiece(type, white, x, y);
+            else board.clickSound.Play();
         }
     }
 }

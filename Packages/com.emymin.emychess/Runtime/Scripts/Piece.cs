@@ -150,6 +150,7 @@ namespace Emychess
                 return;
             }
             _PutBack();
+            board.clickSound.Play();
             board.chessManager._RefreshUI();
         }
 

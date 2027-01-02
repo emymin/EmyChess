@@ -307,11 +307,13 @@ Select the object in the prefab and change the field in the Inspector. Nothing h
 | | `Speed` | how fast a stool rises |
 | `StoolSlider` | `Max Value` | highest stool, in centimetres |
 | `MatchHistory` | `Tables` | the `ChessManager` of every table to list |
+| `ClickSound` | `AudioClip`, `Volume` | the click of buttons, sliders and lifted pieces. Only the player who causes it hears it |
+| `Board`, `ChessManager`, `Timer` | the sound fields | the sounds of the game, which everybody hears |
 | `Board` | numbers beside the pieces, then `Generate pieces` | how many pieces of each type exist, for promotion and Free Placement. Open the prefab first |
 
 **Your own puzzles.** They are the text `puzzles` of `PuzzleRush`, one puzzle per line, with the first four columns of the [Lichess puzzle database](https://database.lichess.org/#puzzles): id, position, moves, rating. Keep them sorted by rating. The Inspector hides the text because of its length, so set it with an editor script. Nothing is downloaded while playing.
 
-**Your own buttons.** The sides of a button are a child called `Sides`. Scale it after you resize the button. `TouchButtons` lists every button that VR hands can use.
+**Your own buttons.** The sides of a button are a child called `Sides`. Scale it after you resize the button. `TouchButtons` lists every button that VR hands can use. To make a new button click, add `AudioSource.Play` of `ClickSound` to its `On Click`.
 
 ## Installation
 

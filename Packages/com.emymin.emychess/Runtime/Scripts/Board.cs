@@ -23,6 +23,8 @@ namespace Emychess
         public Material blackPieceMaterial;
         public AudioClip pieceMovedClip;
         public AudioClip pieceCapturedClip;
+        [Tooltip("The click for everything that has no sound of its own, such as lifting a piece. Only the player who does it hears it.")]
+        public AudioSource clickSound;
         public Renderer board_renderer;
         public GameRules.DefaultRules currentRules;
         public ChessManager chessManager;
@@ -498,6 +500,7 @@ namespace Emychess
         /// <summary>Shows where a grabbed or clicked piece can go. In Free Placement it can go everywhere, so nothing is marked.</summary>
         public void _SelectPiece(Piece piece)
         {
+            clickSound.Play();
             _Deselect();
             selectedPiece = piece;
             selectedMoves = chessManager.anarchy ? new Vector2[0] : currentRules.GetAllLegalMoves(piece, this);
@@ -513,6 +516,7 @@ namespace Emychess
         /// <summary>Selects a spare piece in a graveyard: the next clicked square gets a new piece. Clicking it again lets go of it.</summary>
         public void _SelectPlacer(PiecePlacer placer)
         {
+            clickSound.Play();
             bool letGo = selectedPlacer == placer;
             _Deselect();
             _RefreshIndicators();

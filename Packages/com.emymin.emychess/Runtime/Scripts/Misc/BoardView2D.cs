@@ -228,6 +228,7 @@ namespace Emychess.Misc
 
         private void WhileHeld()
         {
+            if (!held) chessManager.board.clickSound.Play();
             held = true;
             worn = false;
             if (!Networking.LocalPlayer.IsUserInVR()) return;
@@ -242,6 +243,7 @@ namespace Emychess.Misc
 
         private void LetGo()
         {
+            chessManager.board.clickSound.Play();
             held = false;
             worn = nearWrist;
             nearWrist = false;

@@ -37,6 +37,9 @@ namespace Emychess.Misc
         [Tooltip("The hand that wears this view on its wrist cannot press the buttons on it. Can be empty.")]
         public BoardView2D view;
 
+        [Tooltip("Played when a control is used. With the mouse or the laser pointer, the control plays it itself.")]
+        public AudioSource clickSound;
+
         [Header("Distances in metres")]
         [Tooltip("How close a hand has to be.")]
         public float reach = 0.1f;
@@ -196,6 +199,7 @@ namespace Emychess.Misc
             SetNearest(hand, control);
             if (control == None) return;
             player.PlayHapticEventInHand(GetPickupHand(hand), 0.05f, 0.5f, 0.5f);
+            clickSound.Play();
             Use(hand, control);
         }
 

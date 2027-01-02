@@ -1190,6 +1190,7 @@ namespace Emychess
         public void _ThrowAway(Piece piece)
         {
             board._RemovePiece(piece);
+            PlayForEveryone(nameof(PlayCaptureSfx));
             PublishPosition();
         }
 
@@ -1201,6 +1202,7 @@ namespace Emychess
             board._ResetBoard();
             BeginHistory();
             SetLogText("The pieces are back in the starting position.");
+            PlayForEveryone(nameof(PlayGameStartSfx));
             PublishPosition();
         }
         #endregion
@@ -1302,6 +1304,7 @@ namespace Emychess
             bool unfinished = board.GetPawnAwaitingPromotion() != null;
             if (IsReplayAnalysisActive()) TakeBackTriedMove(unfinished);
             else TakeBackTo(unfinished ? replayPlyCount : replayPlyCount - 1);
+            PlayForEveryone(nameof(PlayMoveSfx));
         }
 
         /// <summary>Goes back to a recorded position of the running game and forgets everything after it.</summary>
@@ -1916,6 +1919,7 @@ namespace Emychess
             if (progress < 1f) return;
 
             _CancelHold();
+            board.clickSound.Play();
             SendCustomEvent(holdEvent);
         }
 
