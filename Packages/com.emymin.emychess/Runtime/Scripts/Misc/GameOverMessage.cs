@@ -64,7 +64,7 @@ namespace Emychess.Misc
 
         private string GetSolvedPuzzles()
         {
-            string difficulty = chessManager.puzzleRush.GetDifficultyName(chessManager.puzzleDifficulty).ToLower();
+            string difficulty = PuzzleRecords.GetDifficultyName(chessManager.puzzleDifficulty).ToLower();
             return chessManager.puzzleScore + " " + difficulty + (chessManager.puzzleScore == 1 ? " puzzle" : " puzzles");
         }
 

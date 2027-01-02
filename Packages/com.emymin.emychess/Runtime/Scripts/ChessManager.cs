@@ -835,7 +835,7 @@ namespace Emychess
             StopGame();
             timer.incrementSeconds = 0f;
             SetMode(false, false, false);
-            puzzleDifficulty = PuzzleRush.Easy;
+            puzzleDifficulty = PuzzleRecords.Easy;
             SetUpBoard();
             SendCustomNetworkEvent(NetworkEventTarget.All, nameof(LowerStools));
         }
@@ -909,9 +909,9 @@ namespace Emychess
         [PublicAPI] public void _SetEasyPuzzles() { RequestDifficulty(nameof(SetEasyPuzzlesOwner)); }
         [PublicAPI] public void _SetMediumPuzzles() { RequestDifficulty(nameof(SetMediumPuzzlesOwner)); }
         [PublicAPI] public void _SetHardPuzzles() { RequestDifficulty(nameof(SetHardPuzzlesOwner)); }
-        public void SetEasyPuzzlesOwner() { SelectDifficulty(PuzzleRush.Easy); }
-        public void SetMediumPuzzlesOwner() { SelectDifficulty(PuzzleRush.Medium); }
-        public void SetHardPuzzlesOwner() { SelectDifficulty(PuzzleRush.Hard); }
+        public void SetEasyPuzzlesOwner() { SelectDifficulty(PuzzleRecords.Easy); }
+        public void SetMediumPuzzlesOwner() { SelectDifficulty(PuzzleRecords.Medium); }
+        public void SetHardPuzzlesOwner() { SelectDifficulty(PuzzleRecords.Hard); }
 
         private bool MayChangeDifficulty() { return puzzles && !IsPlaying(); }
 
@@ -991,7 +991,7 @@ namespace Emychess
             return mine ? GetPuzzleModeName() + ", your best is " + puzzleRush.GetBestScore(puzzleDifficulty) : "";
         }
 
-        private string GetPuzzleModeName() { return puzzleRush.GetDifficultyName(puzzleDifficulty) + " puzzles"; }
+        private string GetPuzzleModeName() { return PuzzleRecords.GetDifficultyName(puzzleDifficulty) + " puzzles"; }
 
         /// <summary>What the clock says in place of the increment. Empty in the other modes.</summary>
         public string GetPuzzleNote()

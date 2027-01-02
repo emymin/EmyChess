@@ -1,7 +1,6 @@
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
-using VRC.SDK3.Persistence;
 
 namespace Emychess.Misc
 {
@@ -27,12 +26,7 @@ namespace Emychess.Misc
         /// </summary>
         [HideInInspector] public string puzzles;
 
-        public const int Easy = 0;
-        public const int Medium = 1;
-        public const int Hard = 2;
-        private const int Difficulties = 3;
-
-        private const string BestScoreKey = "EmyChess.PuzzleBest.";
+        private const int Difficulties = PuzzleRecords.Difficulties;
         private bool restored;
         private int[] bestScores = new int[Difficulties];
         private string[] list;
@@ -43,12 +37,6 @@ namespace Emychess.Misc
         /// <summary>The solver has moved, and after the pause it goes on with the opponent's answer or the next puzzle.</summary>
         private bool waiting;
         private bool puzzleOver;
-
-        public string GetDifficultyName(int difficulty)
-        {
-            if (difficulty == Easy) return "Easy";
-            return difficulty == Medium ? "Medium" : "Hard";
-        }
 
         /// <summary>Starts a run with the first puzzle.</summary>
         public void _Begin()
@@ -121,17 +109,12 @@ namespace Emychess.Misc
             int difficulty = chessManager.puzzleDifficulty;
             if (chessManager.puzzleScore <= GetBestScore(difficulty)) return;
             bestScores[difficulty] = chessManager.puzzleScore;
-            if (restored) SaveScore(difficulty);
+            if (restored) PuzzleRecords.Save(difficulty, bestScores[difficulty]);
         }
 
         private int GetSavedScore(int difficulty)
         {
-            return PlayerData.GetInt(Networking.LocalPlayer, BestScoreKey + GetDifficultyName(difficulty));
-        }
-
-        private void SaveScore(int difficulty)
-        {
-            PlayerData.SetInt(BestScoreKey + GetDifficultyName(difficulty), bestScores[difficulty]);
+            return PuzzleRecords.Get(Networking.LocalPlayer, difficulty);
         }
 
         /// <summary>From now on the saved high scores can be read. Saves the ones the player was fast enough to beat already.</summary>
@@ -141,7 +124,7 @@ namespace Emychess.Misc
             restored = true;
             for (int difficulty = 0; difficulty < Difficulties; difficulty++)
             {
-                if (bestScores[difficulty] > GetSavedScore(difficulty)) SaveScore(difficulty);
+                if (bestScores[difficulty] > GetSavedScore(difficulty)) PuzzleRecords.Save(difficulty, bestScores[difficulty]);
             }
         }
         #endregion
