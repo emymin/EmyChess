@@ -20,6 +20,7 @@ namespace Emychess.Misc
         public const int Repetition = 6;
         public const int FiftyMoves = 7;
         public const int InsufficientMaterial = 8;
+        public const int PuzzlesOver = 9;
 
         /// <summary>One of the results above</summary>
         [UdonSynced][HideInInspector]
@@ -55,6 +56,7 @@ namespace Emychess.Misc
                 case DrawAgreed: return "Draw by agreement";
                 case Repetition: return "Draw by repetition";
                 case FiftyMoves: return "Draw by the 50-move rule";
+                case PuzzlesOver: return GetWinnerName() + " solved " + chessManager.puzzleScore + (chessManager.puzzleScore == 1 ? " puzzle" : " puzzles");
                 default: return "Draw by insufficient material";
             }
         }

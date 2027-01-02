@@ -228,7 +228,8 @@ namespace Emychess
         {
             switch (gameOverState)
             {
-                case Misc.GameOverMessage.NotOver: return "*";
+                case Misc.GameOverMessage.NotOver:
+                case Misc.GameOverMessage.PuzzlesOver: return "*";
                 case Misc.GameOverMessage.Checkmate:
                 case Misc.GameOverMessage.TimeOver:
                 case Misc.GameOverMessage.Resignation: return winningSide ? "1-0" : "0-1";

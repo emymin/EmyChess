@@ -73,7 +73,6 @@ namespace Emychess.Misc
         {
             openPosition = view.transform.localPosition;
             viewCollider = view.GetComponent<Collider>();
-            LabelSquares();
             view.gameObject.SetActive(false);
             face.gameObject.SetActive(false);
             wristHint.text = "";
@@ -99,7 +98,6 @@ namespace Emychess.Misc
             view.transform.localPosition = openPosition;
             view.transform.rotation = Quaternion.LookRotation(view.transform.position - HeadPosition());
             FaceViewer();
-            LabelSquares();
         }
 
         [PublicAPI] public void _Larger() { Resize(size * sizeStep); }
@@ -115,7 +113,6 @@ namespace Emychess.Misc
         [PublicAPI] public void _Flip()
         {
             blackAtBottom = !blackAtBottom;
-            LabelSquares();
             RefreshBoard();
         }
 
@@ -126,12 +123,19 @@ namespace Emychess.Misc
             RefreshBoard();
         }
 
+        /// <summary>The side the player chose with Flip. While puzzles are solved it is always the side of the solver.</summary>
+        private bool IsBlackAtBottom()
+        {
+            return chessManager.puzzles && chessManager.inProgress ? !chessManager.solverPlaysWhite : blackAtBottom;
+        }
+
         private void LabelSquares()
         {
+            bool turned = IsBlackAtBottom();
             for (int i = 0; i < 8; i++)
             {
-                fileLabels[i].text = Notation.GetFileLetter(blackAtBottom ? 7 - i : i);
-                rankLabels[i].text = (blackAtBottom ? i + 1 : 8 - i).ToString();
+                fileLabels[i].text = Notation.GetFileLetter(turned ? 7 - i : i);
+                rankLabels[i].text = (turned ? i + 1 : 8 - i).ToString();
             }
         }
 
@@ -139,16 +143,18 @@ namespace Emychess.Misc
         private void RefreshBoard()
         {
             string lastMove = chessManager.hasLastMove ? chessManager.lastMoveFrom + "-" + chessManager.lastMoveTo : "";
-            string position = chessManager.syncedFen + lastMove + blackAtBottom;
+            bool turned = IsBlackAtBottom();
+            string position = chessManager.syncedFen + lastMove + turned;
             if (position == shownPosition || chessManager.syncedFen == "") return;
             shownPosition = position;
+            LabelSquares();
 
             string placement = Notation.ExpandPlacement(chessManager.syncedFen);
             for (int index = 0; index < squares.Length; index++)
             {
                 int x = index / 8;
                 int y = index % 8;
-                int shownAt = blackAtBottom ? 63 - index : index;
+                int shownAt = turned ? 63 - index : index;
                 bool marked = chessManager.hasLastMove && (index == chessManager.lastMoveFrom || index == chessManager.lastMoveTo);
                 ShowSquare(squares[shownAt], GetSquareColor((x + y) % 2 != 0, marked));
                 ShowPiece(pieces[shownAt], placement.Substring(Notation.GetPlacementIndex(x, y), 1));

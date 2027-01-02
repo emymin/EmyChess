@@ -47,6 +47,14 @@ namespace Emychess
         [UdonSynced][HideInInspector] public bool anarchy;
         /// <summary>Chess 960 is selected: random starting positions, and the king castles by moving onto its rook.</summary>
         [UdonSynced][HideInInspector] public bool chess960;
+        /// <summary>Puzzle mode: one player solves as many puzzles as possible before the time is up, see <see cref="PuzzleRush"/>.</summary>
+        [UdonSynced][HideInInspector] public bool puzzles;
+        /// <summary>The seat of the player who solves, true for White's. They get both colours, depending on the puzzle.</summary>
+        [UdonSynced][HideInInspector] public bool solverSeat;
+        [UdonSynced][HideInInspector] public bool solverPlaysWhite;
+        [UdonSynced][HideInInspector] public int puzzleScore;
+        /// <summary>The high score of the solver.</summary>
+        [UdonSynced][HideInInspector] public int puzzleBestScore;
         /// <summary>White's first rank at the start of the game, a-file first. Black mirrors it.</summary>
         [UdonSynced][HideInInspector] public string startRank = Notation.StandardRank;
         /// <summary>0: no offer, 1: White offered, 2: Black offered.</summary>
@@ -106,6 +114,7 @@ namespace Emychess
         public GameObject[] resignButtons;
         public RectTransform[] resignFills;
         public GameObject[] rematchButtons;
+        public Text[] rematchButtonLabels;
         public GameObject[] drawPrompts;
         public Text[] drawPromptLabels;
         public Stool[] stools;
@@ -115,6 +124,7 @@ namespace Emychess
         public GameObject standardModeMarker;
         public GameObject chess960Marker;
         public GameObject freePlacementMarker;
+        public GameObject puzzleMarker;
 
         [Header("Clock side: one page of the floating screen shows at a time")]
         [Tooltip("Buttons that change the time and the increment.")]
@@ -180,6 +190,7 @@ namespace Emychess
 
         public GameOverMessage gameOverMessage;
         public AfkWarning afkWarning;
+        public PuzzleRush puzzleRush;
 
         [Header("Eval bar")]
         [Tooltip("The white part of the bar. It grows from the right.")]
@@ -236,6 +247,7 @@ namespace Emychess
         private Vector3 originalBoardCenter;
         private bool boardScaleRestored;
         private bool boardScaleChanged;
+        private bool shownTurned;
 
         private const string PieceLetters = "PNBRQ";
         private int[] pieceValues = { 1, 3, 3, 5, 9 };
@@ -250,9 +262,9 @@ namespace Emychess
         {
             board._Initialize();
             RememberBoardPlace();
-            ApplyBoardScale();
+            PlaceBoard();
             SetLogText("");
-            if (Networking.IsMaster && syncedFen == "") SetUpBoard(false, false);
+            if (Networking.IsMaster && syncedFen == "") SetUpBoard(false, false, false);
             else _RefreshUI();
         }
 
@@ -351,6 +363,7 @@ namespace Emychess
             if (!CanMovePieces() || !isRegistered(localPlayer)) return false;
             if (anarchy) return true;
             if (white != currentSide || board.GetPawnAwaitingPromotion() != null) return false;
+            if (puzzles) return white == solverPlaysWhite && GetPlayer(solverSeat) == localPlayer;
             return IsReplayAnalysisActive() || GetPlayer(white) == localPlayer;
         }
 
@@ -360,7 +373,7 @@ namespace Emychess
         /// <summary>Whether the table waits for the player of this colour. Without turns it waits for everybody who sits there.</summary>
         public bool IsAwaited(bool white)
         {
-            return GetPlayer(white) != null && !IsPaused() && (GetTurn() < 0 || currentSide == white);
+            return GetPlayer(white) != null && !IsPaused() && (GetTurn() < 0 || white == (puzzles ? solverSeat : currentSide));
         }
 
         /// <summary>Anyone at an empty table. Once someone sits there, only the seated players.</summary>
@@ -409,7 +422,7 @@ namespace Emychess
         /// <summary>Whether this colour's player disconnected during a game. The seat waits for them until the table is reset.</summary>
         public bool IsSeatKept(bool white)
         {
-            return IsPlaying() && (white ? isWhiteRegistered : isBlackRegistered) && GetPlayer(white) == null;
+            return IsPlaying() && !puzzles && (white ? isWhiteRegistered : isBlackRegistered) && GetPlayer(white) == null;
         }
 
         /// <summary>Whether a player can come back to the seat they lost. VRChat gives them a new id, so the name decides.</summary>
@@ -585,7 +598,8 @@ namespace Emychess
         {
             bool cleared = ClearAbandonedSeats();
             if (!cleared && !IsPaused()) return;
-            if (!cleared || !inProgress)
+            bool solverIsHere = puzzles && GetPlayer(solverSeat) != null;
+            if (!cleared || !inProgress || solverIsHere)
             {
                 PublishState();
                 return;
@@ -628,9 +642,11 @@ namespace Emychess
         [PublicAPI] public void _SetStandardGameMode() { RequestGameMode(nameof(SetStandardGameModeOwner)); }
         [PublicAPI] public void _SetChess960GameMode() { RequestGameMode(nameof(SetChess960GameModeOwner)); }
         [PublicAPI] public void _SetFreePlacementGameMode() { RequestGameMode(nameof(SetFreePlacementGameModeOwner)); }
-        public void SetStandardGameModeOwner() { SelectGameMode(false, false); }
-        public void SetChess960GameModeOwner() { SelectGameMode(false, true); }
-        public void SetFreePlacementGameModeOwner() { SelectGameMode(true, false); }
+        [PublicAPI] public void _SetPuzzleGameMode() { RequestGameMode(nameof(SetPuzzleGameModeOwner)); }
+        public void SetStandardGameModeOwner() { SelectGameMode(false, false, false); }
+        public void SetChess960GameModeOwner() { SelectGameMode(false, true, false); }
+        public void SetFreePlacementGameModeOwner() { SelectGameMode(true, false, false); }
+        public void SetPuzzleGameModeOwner() { SelectGameMode(false, false, true); }
 
         private void RequestGameMode(string ownerEvent)
         {
@@ -641,21 +657,35 @@ namespace Emychess
         /// Selects a mode and sets up its starting position. Chess 960 draws a new
         /// position each time; choosing another mode again changes nothing.
         /// </summary>
-        private void SelectGameMode(bool freePlacement, bool randomStart)
+        private void SelectGameMode(bool freePlacement, bool randomStart, bool puzzleRun)
         {
-            bool unchanged = !randomStart && !chess960 && anarchy == freePlacement;
-            if (Networking.IsOwner(gameObject) && !inProgress && !unchanged) SetUpBoard(freePlacement, randomStart);
+            bool unchanged = !randomStart && !chess960 && anarchy == freePlacement && puzzles == puzzleRun;
+            if (Networking.IsOwner(gameObject) && !inProgress && !unchanged) SetUpBoard(freePlacement, randomStart, puzzleRun);
         }
 
-        private void SetUpBoard(bool freePlacement, bool randomStart)
+        private void SetUpBoard(bool freePlacement, bool randomStart, bool puzzleRun)
         {
-            anarchy = freePlacement;
-            chess960 = randomStart;
+            SetMode(freePlacement, randomStart, puzzleRun);
             ChooseStartRank();
             // The previous game ends here: its record would treat the new position as a replay.
             ResetGameRecord();
             board._ResetBoard();
             PublishPosition();
+        }
+
+        private void SetMode(bool freePlacement, bool randomStart, bool puzzleRun)
+        {
+            bool clockChanges = puzzles != puzzleRun;
+            anarchy = freePlacement;
+            chess960 = randomStart;
+            puzzles = puzzleRun;
+            if (clockChanges) ResetClock();
+        }
+
+        /// <summary>Every puzzle run has the same time. In the other modes the players choose one.</summary>
+        private void ResetClock()
+        {
+            timer._ResetTimer(puzzles ? puzzleRush.duration : 0f);
         }
 
         private void ChooseStartRank()
@@ -701,12 +731,14 @@ namespace Emychess
 
         [PublicAPI] public void _StartGame()
         {
-            if (!inProgress) AskOwner(nameof(StartGameOwner));
+            if (inProgress) return;
+            if (puzzles) StartPuzzles();
+            else AskOwner(nameof(StartGameOwner));
         }
 
         public void StartGameOwner()
         {
-            if (!Networking.IsOwner(gameObject) || inProgress) return;
+            if (!Networking.IsOwner(gameObject) || inProgress || puzzles) return;
             ClearAbandonedSeats();
             VRCPlayerApi whitePlayer = GetPlayer(true);
             VRCPlayerApi blackPlayer = GetPlayer(false);
@@ -717,12 +749,8 @@ namespace Emychess
                 return;
             }
 
-            replayModeVisible = false;
-            menuVisible = false;
-            ResetGameRecord();
+            PrepareGame();
             board._ResetBoard();
-            gameOverMessage._Reset();
-            inProgress = true;
             gameId = anarchy ? 0 : Networking.GetServerTimeInMilliseconds();
             pgnWhiteName = whitePlayer.displayName;
             pgnBlackName = blackPlayer.displayName;
@@ -735,6 +763,15 @@ namespace Emychess
             PublishPosition();
         }
 
+        private void PrepareGame()
+        {
+            replayModeVisible = false;
+            menuVisible = false;
+            ResetGameRecord();
+            gameOverMessage._Reset();
+            inProgress = true;
+        }
+
         /// <summary>Takes the game off the table. Its record stays until the next one begins.</summary>
         private void StopGame()
         {
@@ -742,7 +779,7 @@ namespace Emychess
             hasLastMove = false;
             drawOfferSide = 0;
             ChooseStartRank(); // a rematch in Chess 960 gets a new position
-            timer._ResetTimer(0);
+            ResetClock();
             gameOverMessage._Reset();
             picker._Hide();
         }
@@ -753,6 +790,12 @@ namespace Emychess
             VRCPlayerApi localPlayer = Networking.LocalPlayer;
             if (!inProgress || !isRegistered(localPlayer)) return;
             Networking.SetOwner(localPlayer, gameObject);
+            if (puzzles)
+            {
+                StopGame();
+                StartPuzzles();
+                return;
+            }
             float whiteTime = GetStartingTime(true);
             float blackTime = GetStartingTime(false);
             StopGame();
@@ -773,7 +816,7 @@ namespace Emychess
             ClearSeats();
             StopGame();
             timer.incrementSeconds = 0f;
-            SetUpBoard(false, false);
+            SetUpBoard(false, false, false);
             foreach (Stool stool in stools) stool._Lower();
         }
 
@@ -789,6 +832,13 @@ namespace Emychess
         /// <summary>The clock of a side has run out. That is a draw if the opponent could never give checkmate.</summary>
         public void _LoseOnTime(bool white)
         {
+            if (puzzles)
+            {
+                picker._Hide();
+                EndGame(GameOverMessage.PuzzlesOver, solverSeat, nameof(PlayWinSfx));
+                PublishState();
+                return;
+            }
             if (board.currentRules.HasInsufficientMaterial(!white, board)) EndGame(GameOverMessage.InsufficientMaterial, !white, nameof(PlayDrawSfx));
             else EndGame(GameOverMessage.TimeOver, !white, nameof(PlayWinSfx));
             PublishState();
@@ -808,6 +858,80 @@ namespace Emychess
         public void SetFinalResult(int result, bool winningSide)
         {
             pgnResult = Notation.GetResult(result, winningSide);
+        }
+        #endregion
+
+        #region Puzzles
+        /// <summary>Whether the local player is the one who solves puzzles right now.</summary>
+        public bool IsSolving() { return puzzles && IsPlaying() && GetPlayer(solverSeat) == Networking.LocalPlayer; }
+
+        /// <summary>The solver's pieces are always on their side of the table, so the board turns when they belong to the other seat.</summary>
+        private bool IsBoardTurned() { return puzzles && inProgress && solverSeat != solverPlaysWhite; }
+
+        /// <summary>Whether this half of the clock shows the score, because nobody plays on that side.</summary>
+        public bool ShowsPuzzleScore(bool white) { return puzzles && inProgress && white != solverSeat; }
+
+        /// <summary>Begins a run for the local player, who owns the table meanwhile, so that no move has to wait for somebody else.</summary>
+        private void StartPuzzles()
+        {
+            VRCPlayerApi localPlayer = Networking.LocalPlayer;
+            if (!isRegistered(localPlayer)) return;
+            Networking.SetOwner(localPlayer, gameObject);
+            PrepareGame();
+            solverSeat = GetPlayer(true) == localPlayer;
+            puzzleScore = 0;
+            puzzleBestScore = puzzleRush.GetBestScore();
+            ResetClock();
+            timer._StartCountDown(solverSeat);
+            replayClockHistory = GetClocks();
+            PlayForEveryone(nameof(PlayGameStartSfx));
+            puzzleRush._Begin();
+        }
+
+        /// <summary>Puts a puzzle on the table, which begins with a move of the opponent.</summary>
+        public void _ShowPuzzle(string fen, string firstMove)
+        {
+            ResetMoves();
+            GoToPosition(fen, 0);
+            solverPlaysWhite = !currentSide;
+            _PlayOpponentMove(firstMove);
+        }
+
+        public void _PlayOpponentMove(string move)
+        {
+            PlayPgnMove(move);
+            currentSide = !currentSide;
+            PlayForEveryone(nameof(PlayMoveSfx));
+            PublishPosition();
+        }
+
+        private void JudgePuzzleMove()
+        {
+            string promotion = pendingSan.Contains("=") ? pendingSan.Substring(pendingSan.Length - 1).ToLower() : "";
+            string move = Notation.GetSquareName(lastMoveFrom / 8, lastMoveFrom % 8) + Notation.GetSquareName(lastMoveTo / 8, lastMoveTo % 8) + promotion;
+            bool checkmate = board.IsInCheck(currentSide) && board._CheckIfGameOver(currentSide, true) == GameOverMessage.Checkmate;
+            puzzleRush._JudgeMove(move, checkmate);
+        }
+
+        /// <summary>A puzzle is over, and everybody hears whether it was solved.</summary>
+        public void _CountPuzzle(bool solved)
+        {
+            if (solved) puzzleScore++;
+            puzzleBestScore = Mathf.Max(puzzleBestScore, puzzleScore);
+            PlayForEveryone(solved ? nameof(PlayPromotionSfx) : nameof(PlayInvalidPgnSfx));
+        }
+
+        private string GetPuzzleStatus(bool white, bool mine)
+        {
+            if (inProgress) return white == solverSeat ? "Solved " + puzzleScore + ", best " + puzzleBestScore : "";
+            return mine ? "Ready to start, your best is " + puzzleRush.GetBestScore() : "";
+        }
+
+        /// <summary>What the clock says in place of the increment. Empty in the other modes.</summary>
+        public string GetPuzzleNote()
+        {
+            if (!puzzles) return "";
+            return inProgress ? "Best " + puzzleBestScore : "Solve all you can";
         }
         #endregion
 
@@ -932,7 +1056,8 @@ namespace Emychess
         private void CompleteTurn()
         {
             if (!anarchy) currentSide = !currentSide;
-            if (!anarchy && !IsReplayAnalysisActive()) FinishMove();
+            if (!anarchy && !puzzles && !IsReplayAnalysisActive()) FinishMove();
+            if (puzzles) JudgePuzzleMove();
             PublishPosition();
         }
 
@@ -1338,8 +1463,7 @@ namespace Emychess
             Networking.SetOwner(Networking.LocalPlayer, gameObject);
             if (inProgress) StopGame();
             startRank = rank;
-            chess960 = rank != Notation.StandardRank;
-            anarchy = false;
+            SetMode(false, rank != Notation.StandardRank, false);
             picker._Hide();
             ResetGameRecord();
             board._ResetBoard();
@@ -1473,6 +1597,7 @@ namespace Emychess
             VRCPlayerApi localPlayer = Networking.LocalPlayer;
             bool seated = isRegistered(localPlayer);
             bool canAct = IsPlaying() && !IsPaused() && !IsReplayAnalysisActive();
+            if (shownTurned != IsBoardTurned()) PlaceBoard();
             RefreshSeat(0, localPlayer, canAct);
             RefreshSeat(1, localPlayer, canAct);
             RefreshPages(seated, canAct);
@@ -1481,6 +1606,7 @@ namespace Emychess
             RefreshEvalBar();
             timer._SetStartingTimes(inProgress ? GetStartingTime(true) : 0f, inProgress ? GetStartingTime(false) : 0f);
             RefreshSparePieces(anarchy && canAct, seated);
+            gameOverMessage._Refresh();
 
             if (!CanMovePieces()) board._Deselect();
             board._SetGrabbable(MayMovePieces(true), MayMovePieces(false));
@@ -1508,19 +1634,21 @@ namespace Emychess
             seatNames[seat].text = GetSeatName(white);
             seatStatuses[seat].text = GetSeatStatus(white, mine);
             joinButtons[seat].SetActive(canReturn || (player == null && !inProgress));
-            startButtons[seat].SetActive(mine && !inProgress && opponent != null);
-            drawButtons[seat].SetActive(mine && canAct && !anarchy && !drawOffered);
+            startButtons[seat].SetActive(mine && !inProgress && (puzzles || opponent != null));
+            drawButtons[seat].SetActive(mine && canAct && !anarchy && !puzzles && !drawOffered);
             drawButtonLabels[seat].text = drawOfferSide == 0 ? "Offer draw" : "Cancel offer";
             drawPrompts[seat].SetActive(drawOffered);
             drawPromptLabels[seat].text = (opponent == null ? "Your opponent" : opponent.displayName) + " offers a draw";
-            resignButtons[seat].SetActive(mine && canAct);
+            resignButtons[seat].SetActive(mine && canAct && !puzzles);
             rematchButtons[seat].SetActive(mine && inProgress && IsGameFinished());
+            rematchButtonLabels[seat].text = puzzles ? "Try again" : "Rematch";
             stools[seat].controls.SetActive(mine || player == null);
         }
 
         private string GetSeatStatus(bool white, bool mine)
         {
             if (IsSeatKept(white)) return "Disconnected";
+            if (puzzles) return GetPuzzleStatus(white, mine);
             if (mine && !inProgress) return GetPlayer(!white) == null ? "Waiting for an opponent" : "Ready to start";
             if (GetPlayer(white) == null || GetTurn() < 0 || IsReplayAnalysisActive() || currentSide != white) return "";
             return mine ? "Your move" : "To move";
@@ -1539,11 +1667,12 @@ namespace Emychess
             if (pgnPage) RefreshPgn();
 
             setupPanel.SetActive(!inProgress && !replayPage && !afkWarning.isOverdue);
-            standardModeMarker.SetActive(!anarchy && !chess960);
+            standardModeMarker.SetActive(!anarchy && !chess960 && !puzzles);
             chess960Marker.SetActive(chess960);
             freePlacementMarker.SetActive(anarchy);
+            puzzleMarker.SetActive(puzzles);
             gameModeLabel.text = GetGameModeName();
-            clockSetupButtons.SetActive(!inProgress);
+            clockSetupButtons.SetActive(!inProgress && !puzzles);
             clearBoardPanel.SetActive(anarchy && canAct && seated && !replayPage && !menuVisible);
             resetButton.SetActive(MayResetTable(Networking.LocalPlayer));
             undoButton.SetActive(CanUndo());
@@ -1555,6 +1684,7 @@ namespace Emychess
         {
             if (!inProgress) return "";
             if (anarchy) return "Free placement";
+            if (puzzles) return "Puzzles";
             return chess960 ? "Chess 960" : "Standard mode";
         }
 
@@ -1691,12 +1821,12 @@ namespace Emychess
         }
         #endregion
 
-        #region Board size
+        #region Board size and direction
         [PublicAPI] public void _OnBoardScaleSliderChanged()
         {
             boardScale = boardScaleSlider.value;
             boardScaleChanged = true;
-            ApplyBoardScale();
+            PlaceBoard();
             if (boardScaleRestored) PlayerData.SetFloat(BoardScaleKey, boardScale);
             _RefreshUI();
         }
@@ -1713,7 +1843,7 @@ namespace Emychess
             }
             if (!PlayerData.HasKey(player, BoardScaleKey)) return;
             boardScale = PlayerData.GetFloat(player, BoardScaleKey);
-            ApplyBoardScale();
+            PlaceBoard();
         }
 
         private void RememberBoardPlace()
@@ -1725,12 +1855,16 @@ namespace Emychess
             boardScaleSlider.maxValue = maximumBoardScale;
         }
 
-        /// <summary>Changes the width and depth of the board around its centre. Its height and the pieces keep their proportions.</summary>
-        private void ApplyBoardScale()
+        /// <summary>
+        /// Turns the board and changes its width and depth, both around its centre. Its height and the pieces keep their proportions.
+        /// </summary>
+        private void PlaceBoard()
         {
+            shownTurned = IsBoardTurned();
             boardScale = Mathf.Clamp(boardScale, minimumBoardScale, maximumBoardScale);
             boardScaleSlider.SetValueWithoutNotify(boardScale);
             boardScaleRoot.localPosition = originalBoardPosition;
+            boardScaleRoot.localRotation = Quaternion.Euler(0f, shownTurned ? 180f : 0f, 0f);
             boardScaleRoot.localScale = new Vector3(originalBoardScale.x * boardScale, originalBoardScale.y, originalBoardScale.z * boardScale);
             Vector3 offset = originalBoardCenter - board.board_renderer.bounds.center;
             boardScaleRoot.position += new Vector3(offset.x, 0f, offset.z);

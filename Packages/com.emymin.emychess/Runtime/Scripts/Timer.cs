@@ -85,7 +85,13 @@ namespace Emychess
         {
             RefreshSide(true);
             RefreshSide(false);
-            incrementDisplay.text = incrementSeconds < 1f ? "No increment" : "+" + Mathf.RoundToInt(incrementSeconds) + "s per move";
+            string puzzleNote = chessManager.GetPuzzleNote();
+            incrementDisplay.text = puzzleNote == "" ? GetIncrementText() : puzzleNote;
+        }
+
+        private string GetIncrementText()
+        {
+            return incrementSeconds < 1f ? "No increment" : "+" + Mathf.RoundToInt(incrementSeconds) + "s per move";
         }
 
         private void RefreshSide(bool white)
@@ -95,8 +101,9 @@ namespace Emychess
             // Whole seconds are enough for the bars, and each change makes Unity redraw the clock.
             float timeLeft = startingTime <= 0f ? 1f : Mathf.Clamp01(Mathf.Ceil(time) / startingTime);
             Text display = white ? displayWhite : displayBlack;
-            display.text = GetTimeString(time);
-            display.color = GetDigitColor(white, time);
+            bool showsScore = chessManager.ShowsPuzzleScore(white);
+            display.text = showsScore ? chessManager.puzzleScore.ToString() : GetTimeString(time);
+            display.color = showsScore ? brightColor : GetDigitColor(white, time);
             // The bars shrink towards each player's own end of the clock.
             if (white) timeLeftWhite.anchorMin = new Vector2(1f - timeLeft, 0f);
             else timeLeftBlack.anchorMax = new Vector2(timeLeft, 1f);
@@ -266,7 +273,9 @@ namespace Emychess
             float timeBefore = white ? timeWhite : timeBlack;
             float time = Mathf.Max(0f, timeBefore - elapsed);
             _SetTime(time, white);
-            if (timeBefore >= LongWarning && time < LongWarning) PlayForEveryone(nameof(PlayOneMinuteWarning));
+            // No warning at the start of a game that lasts only a minute.
+            bool isLongGame = (white ? startingTimeWhite : startingTimeBlack) > LongWarning;
+            if (isLongGame && timeBefore >= LongWarning && time < LongWarning) PlayForEveryone(nameof(PlayOneMinuteWarning));
             if (timeBefore >= ShortWarning && time < ShortWarning) PlayForEveryone(nameof(PlayTenSecondWarning));
             if (time <= 0f) chessManager._LoseOnTime(white);
         }
