@@ -15,7 +15,7 @@ namespace Emychess.Interactions
         {
             Board board = picker.board;
             GetComponent<Renderer>().material = white ? board.whitePieceMaterial : board.blackPieceMaterial;
-            gameObject.SetActive(board.GetPiecesAvailableCount(promotionType) > 0);
+            gameObject.SetActive(board.HasUnusedPiece(promotionType));
         }
 
         public override void Interact()

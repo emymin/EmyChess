@@ -16,7 +16,7 @@ Featuring:
 - Evaluation bar and captured pieces
 - 2D view of the board without a frame, which can be moved, resized and worn on the wrist
 - Match history board for the wall, shared by any number of chess tables, with PGN export
-- Free placement mode without move checking, where pieces can be added and removed
+- Free placement mode without move checking, where pieces can be added and removed. It starts from the normal position, and spare pieces of every type stand in the graveyards
 
 ## How to play
 - In VR, grab a piece and drop it on a square. On desktop, click the piece, then click one of the marked squares. Yellow squares show the last move and the piece you picked up, dots show where it can go, and dark corners show what it can take
@@ -28,7 +28,7 @@ Featuring:
 - Hold `Resign`, `Offer draw` or `Reset` for two seconds until the button is full. `Reset` is the red arrow at the end of the table, behind the clock. It empties the whole table: both seats, the game, the mode and the clock. It is also how you leave. After a game, `Rematch` plays again with the same players and time
 - `2D View` opens a flat board next to the table, for you only. Grab it to move it, `-` and `+` change its size, `Flip` turns the board round. In VR, put your hand on it to grab it. Hold it against your other wrist and let go to wear it; grab it again to take it off. Closing it resets its place, size and side
 - Too short to see the board? The `Stool` slider at the corner on your left raises a stool in front of your seat, up to 50 cm. Everybody sees it and can stand on it. While you have the seat, only you can move its slider. `Reset` lowers both stools
-- In Free Placement, spare pieces stand beside the board. Grab one in VR, or click it and then a square on desktop. To remove a piece in VR, drop it well away from the board
+- Free Placement starts from the normal position. One spare piece of each type stands in the graveyard of its colour. Grab one in VR, or click it and then a square on desktop. To remove a piece in VR, drop it in a graveyard or anywhere off the board. `Clear board` empties the board. The set has 20 pawns, 16 queens and 8 of every other type, shared by both colours; a spare piece disappears while none of its type is left. The clock is hidden in this mode, and captured pieces are not listed
 - If a player disconnects or leaves the instance during a game, the game and the clock stop and both seats are kept. They can come back to the same instance and press `Play White` or `Play Black` to continue where they left off. A move they had not finished, such as a promotion without a chosen piece, has to be played again. Their opponent can hold `Reset` at any time, and after three minutes everybody can. A game that is reset has no result and is not listed on the match history board
 - If a player is still in the instance but away, or their headset sleeps, their clock keeps running and they lose on time
 - If the player to move does not click or grab anything for three minutes, a sign above the board says who is AFK, and from then on anyone can hold `Reset` to free the table. One click or grab at the table by that player takes the sign away. Before and after a game it counts for both players. Change `After Seconds` on `AfkWarning` for another time, also for players who disconnect

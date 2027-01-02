@@ -1,69 +1,36 @@
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
-using UnityEngine.UI;
-using JetBrains.Annotations;
 
 namespace Emychess.Interactions
 {
     /// <summary>
-    /// A spare piece beside the board that puts new pieces on it in Free Placement.
+    /// A spare piece in the graveyard that puts new pieces of its type on the board in Free Placement.
     /// In VR it is grabbed and dropped on a square; on desktop it is clicked, then the square is clicked.
     /// </summary>
+    /// <remarks>Its parent marks the place where it stands.</remarks>
     [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
     public class PiecePlacer : UdonSharpBehaviour
     {
         public Board board;
         public bool white;
-        [Tooltip("Holds one mesh for each type of piece, named after it.")]
-        public Transform pieceMeshParent;
-        public Text availableText;
-        public Text pieceCount;
+        [Tooltip("The type of the pieces, for example pawn.")]
+        public string type;
 
-        private const float PieceScale = 0.8f;
-        private string[] types = { "pawn", "knight", "rook", "bishop", "queen", "king" };
-        private int index;
+        private const float LiftedHeight = 0.4f;
         private VRC_Pickup pickup;
 
-        public void OnEnable()
-        {
-            pieceMeshParent.localScale = Vector3.one;
-            pieceMeshParent.rotation = board.transform.rotation;
-            // The imported meshes bring their own transforms.
-            foreach (Transform piece in pieceMeshParent)
-            {
-                piece.localPosition = Vector3.zero;
-                piece.localRotation = Quaternion.identity;
-                piece.localScale = Vector3.one * PieceScale;
-            }
-            ShowType(0);
-        }
+        // It can be hidden while somebody holds it.
+        public void OnEnable() { _PutBack(); }
 
-        [PublicAPI] public void _NextType() { ShowType(index + 1); }
-        [PublicAPI] public void _PreviousType() { ShowType(index + types.Length - 1); }
-
-        private void ShowType(int newIndex)
-        {
-            index = newIndex % types.Length;
-            foreach (Transform piece in pieceMeshParent) piece.gameObject.SetActive(piece.name == types[index]);
-            availableText.text = "Available " + types[index] + "s";
-            _RefreshCount();
-        }
-
-        /// <summary>Shows how many pieces of the chosen type are left.</summary>
-        public void _RefreshCount()
-        {
-            pieceCount.text = board.GetPiecesAvailableCount(types[index]).ToString();
-        }
-
-        /// <summary>Lets the local player use the placer or not.</summary>
-        public void _SetUsable(bool usable)
+        /// <summary>Shows the piece while there are more of its type, and lets the local player use it or not.</summary>
+        public void _Refresh(bool usable)
         {
             if (pickup == null) pickup = (VRC_Pickup)GetComponent(typeof(VRC_Pickup));
             bool desktop = board.IsDesktop();
             pickup.pickupable = usable && !desktop;
             DisableInteractive = !usable || !desktop;
-            pieceMeshParent.gameObject.SetActive(usable);
+            gameObject.SetActive(board.HasUnusedPiece(type));
         }
 
         public override void Interact()
@@ -74,15 +41,26 @@ namespace Emychess.Interactions
         public override void OnDrop()
         {
             Vector2 square = board._GetSquareAt(transform.position);
-            transform.localPosition = Vector3.zero;
-            transform.localRotation = Quaternion.identity;
+            _PutBack();
             _Place(Mathf.RoundToInt(square.x), Mathf.RoundToInt(square.y));
         }
 
-        /// <summary>Puts a new piece of the chosen type on a square, replacing the piece that stands there.</summary>
+        /// <summary>Raises the piece to show that it is selected.</summary>
+        public void _Lift()
+        {
+            transform.localPosition = Vector3.up * LiftedHeight;
+        }
+
+        public void _PutBack()
+        {
+            transform.localPosition = Vector3.zero;
+            transform.localRotation = Quaternion.identity;
+        }
+
+        /// <summary>Puts a new piece on a square, replacing the piece that stands there.</summary>
         public void _Place(int x, int y)
         {
-            if (board.isValidCoordinate(x, y)) board.chessManager._PlacePiece(types[index], white, x, y);
+            if (board.isValidCoordinate(x, y)) board.chessManager._PlacePiece(type, white, x, y);
         }
     }
 }

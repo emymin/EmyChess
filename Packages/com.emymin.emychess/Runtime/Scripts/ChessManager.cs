@@ -191,10 +191,11 @@ namespace Emychess
         public float evalBarAnimationDuration = 0.4f;
 
         [Header("Free Placement")]
-        public GameObject anarchyControls_black;
-        public GameObject anarchyControl_white;
-        public PiecePlacer blackPiecePlacer;
-        public PiecePlacer whitePiecePlacer;
+        [Tooltip("Holds the spare pieces that stand in the graveyards in Free Placement.")]
+        public GameObject sparePieces;
+        public PiecePlacer[] piecePlacers;
+        [Tooltip("Hidden in Free Placement, where no time runs and it would cover White's spare pieces.")]
+        public GameObject clock;
         #endregion
 
         #region Local state
@@ -894,8 +895,8 @@ namespace Emychess
             int fromY = piece.y;
             Piece captured = anarchy ? board.GetPiece(x, y) : board.currentRules.GetCapturedPiece(piece, x, y, board);
             bool capture = captured != null && captured != piece;
-            bool recorded = !IsReplayAnalysisActive();
-            if (recorded && !anarchy) DescribeMove(piece, x, y, capture);
+            bool recorded = !anarchy && !IsReplayAnalysisActive();
+            if (recorded) DescribeMove(piece, x, y, capture);
             if (recorded && capture) AddToGraveyard(captured);
             if (capture) board._RemovePiece(captured);
 
@@ -996,7 +997,6 @@ namespace Emychess
         /// <summary>Free Placement: takes a piece off the board.</summary>
         public void _ThrowAway(Piece piece)
         {
-            AddToGraveyard(piece);
             board._RemovePiece(piece);
             PublishPosition();
         }
@@ -1480,20 +1480,19 @@ namespace Emychess
             RefreshGraveyards();
             RefreshEvalBar();
             timer._SetStartingTimes(inProgress ? GetStartingTime(true) : 0f, inProgress ? GetStartingTime(false) : 0f);
-            anarchyControls_black.SetActive(anarchy && canAct);
-            anarchyControl_white.SetActive(anarchy && canAct);
-            RefreshPlacer(blackPiecePlacer, canAct, seated);
-            RefreshPlacer(whitePiecePlacer, canAct, seated);
+            RefreshSparePieces(anarchy && canAct, seated);
 
             if (!CanMovePieces()) board._Deselect();
             board._SetGrabbable(MayMovePieces(true), MayMovePieces(false));
             board._RefreshIndicators();
         }
 
-        private void RefreshPlacer(PiecePlacer placer, bool canAct, bool seated)
+        private void RefreshSparePieces(bool visible, bool usable)
         {
-            placer._SetUsable(anarchy && canAct && seated);
-            if (anarchy) placer._RefreshCount();
+            clock.SetActive(!visible);
+            sparePieces.SetActive(visible);
+            if (!visible) return;
+            foreach (PiecePlacer placer in piecePlacers) placer._Refresh(usable);
         }
 
         private void RefreshSeat(int seat, VRCPlayerApi localPlayer, bool canAct)

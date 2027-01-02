@@ -28,9 +28,8 @@ namespace Emychess
         [NonSerialized] public bool hasMoved;
 
         private const float Scale = 0.8f;
-        // Beyond these files and ranks a piece is thrown away in Free Placement.
-        private const float ThrowAwayBelow = -3f;
-        private const float ThrowAwayAbove = 11f;
+        // Squares from the middle of the board to just past its frame. In Free Placement, a piece dropped beyond leaves the board.
+        private const float BoardReach = 5.5f;
 
         private Renderer pieceRenderer;
         private VRC_Pickup pickup;
@@ -149,7 +148,7 @@ namespace Emychess
             if (!gameObject.activeSelf) return;
 
             Vector2 square = board._GetSquareAt(transform.position);
-            if (board.chessManager.anarchy && (IsFarOff(square.x) || IsFarOff(square.y)))
+            if (board.chessManager.anarchy && (IsOffBoard(square.x) || IsOffBoard(square.y)))
             {
                 board.chessManager._ThrowAway(this);
                 return;
@@ -157,9 +156,9 @@ namespace Emychess
             _TryMove(Mathf.RoundToInt(Mathf.Clamp(square.x, 0, 7)), Mathf.RoundToInt(Mathf.Clamp(square.y, 0, 7)));
         }
 
-        private bool IsFarOff(float square)
+        private bool IsOffBoard(float square)
         {
-            return square < ThrowAwayBelow || square > ThrowAwayAbove;
+            return Mathf.Abs(square - 3.5f) > BoardReach;
         }
 
         /// <summary>Moves the piece to the square it was put on, or back if that is not allowed.</summary>

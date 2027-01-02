@@ -117,33 +117,34 @@ namespace Emychess
             return null;
         }
 
-        /// <summary>How many pieces of a type can still be put on the board</summary>
-        public int GetPiecesAvailableCount(string type)
+        private GameObject FindUnusedPiece(string type)
         {
-            int count = 0;
             foreach (Transform piece in GetSet(type))
             {
-                if (!piece.gameObject.activeSelf) count++;
+                if (!piece.gameObject.activeSelf) return piece.gameObject;
             }
-            return count;
+            return null;
+        }
+
+        /// <summary>Whether another piece of a type can be put on the board</summary>
+        public bool HasUnusedPiece(string type)
+        {
+            return FindUnusedPiece(type) != null;
         }
 
         /// <summary>Takes an unused piece and puts it on a square.</summary>
         /// <returns>Null if there is none left</returns>
         public Piece _SpawnPiece(int x, int y, bool white, string type)
         {
-            foreach (Transform unused in GetSet(type))
-            {
-                if (unused.gameObject.activeSelf) continue;
-                unused.gameObject.SetActive(true);
-                Piece piece = unused.GetComponent<Piece>();
-                piece._Setup(white);
-                AddToPieces(piece);
-                _MovePiece(piece, x, y);
-                if (type == "king") FindKings();
-                return piece;
-            }
-            return null;
+            GameObject unused = FindUnusedPiece(type);
+            if (unused == null) return null;
+            unused.SetActive(true);
+            Piece piece = unused.GetComponent<Piece>();
+            piece._Setup(white);
+            AddToPieces(piece);
+            _MovePiece(piece, x, y);
+            if (type == "king") FindKings();
+            return piece;
         }
 
         /// <summary>Takes a piece off the board.</summary>
@@ -509,7 +510,7 @@ namespace Emychess
             if (!chessManager.anarchy) _SetGrabbable(false, false);
         }
 
-        /// <summary>Selects the spare piece beside the board: the next clicked square gets a new piece. Clicking it again lets go of it.</summary>
+        /// <summary>Selects a spare piece in a graveyard: the next clicked square gets a new piece. Clicking it again lets go of it.</summary>
         public void _SelectPlacer(PiecePlacer placer)
         {
             bool letGo = selectedPlacer == placer;
@@ -517,12 +518,14 @@ namespace Emychess
             _RefreshIndicators();
             if (letGo) return;
             selectedPlacer = placer;
+            placer._Lift();
             ShowTargets();
         }
 
         /// <summary>Lets go of the piece or spare piece that was selected.</summary>
         public void _Deselect()
         {
+            if (selectedPlacer != null) selectedPlacer._PutBack();
             selectedPiece = null;
             selectedPlacer = null;
             if (!targetsShown) return;
