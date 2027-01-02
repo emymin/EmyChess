@@ -453,10 +453,9 @@ The code is licensed under the [GNU General Public License v3.0](LICENSE). Every
 
 | Part | License |
 |---|---|
-| [Move](https://freesound.org/people/simone_ds/sounds/366065/) and [capture](https://freesound.org/people/deleted_user_2104797/sounds/144947/) sounds | CC0 |
+| [Sounds](Packages/com.emymin.emychess/Runtime/Audio/NOTICE.md) by Enigmahack, from Lichess | GNU Affero General Public License v3.0 or later |
 | Puzzles from the [Lichess puzzle database](https://database.lichess.org/#puzzles) | CC0 |
 | [2D pieces](Packages/com.emymin.emychess/Runtime/Art/Chessnut2D/NOTICE.md) by Alexis Luengas | Apache License 2.0 |
 | [Anta font](Packages/com.emymin.emychess/Runtime/Art/Anta-Regular-OFL.txt) by The Anta Project Authors | SIL Open Font License 1.1 |
-| All other sounds | Source and license not recorded |
 
 The original EmyChess by emymin is also on [Booth](https://emymin.booth.pm/items/3126194).

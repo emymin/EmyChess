@@ -6933,7 +6933,7 @@ MonoBehaviour:
   gameStartSfx: {fileID: 8300000, guid: 783d66a4fea972f488333830c221fa9c, type: 3}
   checkSfx: {fileID: 8300000, guid: 0ebb5414bb4671245822d763deaab16a, type: 3}
   winSfx: {fileID: 8300000, guid: 8f3886f1deb7d51488f023207e3febc1, type: 3}
-  checkmateSfx: {fileID: 8300000, guid: 9751897007353a147ac87ed827b98044, type: 3}
+  checkmateSfx: {fileID: 8300000, guid: 8f3886f1deb7d51488f023207e3febc1, type: 3}
   drawSfx: {fileID: 8300000, guid: d7e11a47fdc64b644bd8972098a6479a, type: 3}
   offerDrawSfx: {fileID: 8300000, guid: 24531323ba3abe842a4ff3f62ff3a711, type: 3}
   promotionSfx: {fileID: 8300000, guid: cf1e4173f814619448615fd43633e5e1, type: 3}
