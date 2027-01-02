@@ -25,6 +25,7 @@ namespace Emychess.Misc
         public void _Check()
         {
             SendCustomEventDelayedSeconds(nameof(_Check), CheckInterval);
+            if (Networking.LocalPlayer == null) return;
             Vector3 head = Networking.LocalPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.Head).position;
             float side = Vector3.Dot(head - transform.position, transform.parent.forward);
             if (Mathf.Abs(side) < margin || turned == (side < 0f)) return;

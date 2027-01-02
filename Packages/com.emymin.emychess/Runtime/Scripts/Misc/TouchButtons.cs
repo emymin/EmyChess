@@ -93,6 +93,7 @@ namespace Emychess.Misc
         /// <summary>Runs after the avatars have moved, so that the hand is where the player sees it.</summary>
         public override void PostLateUpdate()
         {
+            if (controls == null) return;
             UpdateHeld(0);
             UpdateHeld(1);
             if (Time.time < nextSearch) return;
