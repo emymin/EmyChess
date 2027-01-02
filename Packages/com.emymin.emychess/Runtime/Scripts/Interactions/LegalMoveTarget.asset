@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c333ccfdd0cbdbc4ca30cef2dd6e6b9b, type: 3}
   m_Name: LegalMoveTarget
   m_EditorClassIdentifier: 
-  serializedUdonProgramAsset: {fileID: 11400000, guid: e7f403a6f2f132a4b8cf87a61db9fd1f,
+  serializedUdonProgramAsset: {fileID: 11400000, guid: 17485c428217fc54ba48e7abe4e04965,
     type: 2}
   udonAssembly: 
   assemblyError: 
