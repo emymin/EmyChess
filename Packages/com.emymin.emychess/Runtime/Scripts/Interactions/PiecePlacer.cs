@@ -1,92 +1,69 @@
-﻿
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
-using VRC.Udon;
-using VRC.SDK3;
-using UnityEngine.UI;
-using JetBrains.Annotations;
 
 namespace Emychess.Interactions
 {
     /// <summary>
-    /// Behaviour that lets users spawn pieces while in anarchy mode
+    /// A spare piece in the graveyard that puts new pieces of its type on the board in Free Placement.
+    /// In VR it is grabbed and dropped on a square; on desktop it is clicked, then the square is clicked.
     /// </summary>
+    /// <remarks>Its parent marks the place where it stands.</remarks>
+    [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
     public class PiecePlacer : UdonSharpBehaviour
     {
         public Board board;
         public bool white;
-        [HideInInspector]
-        public string currentType;
-        [HideInInspector]
-        public VRC_Pickup pickup;
-        [Tooltip("The parent that holds the pieces that are part of the PiecePlacer interface")]
-        public Transform pieceMeshParent;
-        public Text availableText;
-        public Text pieceCount;
+        [Tooltip("The type of the pieces, for example pawn.")]
+        public string type;
 
-        private string[] types = { "pawn", "knight", "rook", "bishop", "queen", "king" };
-        //TODO should index be [UdonSynced] to sync the interface for everyone?
-        private byte index = 0;
+        private const float LiftedHeight = 0.4f;
+        private VRC_Pickup pickup;
 
-        public void _Setup()
+        // It can be hidden while somebody holds it.
+        public void OnEnable() { _PutBack(); }
+
+        /// <summary>Shows the piece while there are more of its type, and lets the local player use it or not.</summary>
+        public void _Refresh(bool usable)
         {
-            index = 0;
-            currentType = types[index];
-            SetEnabled(true);
-            _Refresh();
+            if (pickup == null) pickup = (VRC_Pickup)GetComponent(typeof(VRC_Pickup));
+            bool desktop = board.IsDesktop();
+            pickup.pickupable = usable && !desktop;
+            DisableInteractive = !usable || !desktop;
+            gameObject.SetActive(board.HasUnusedPiece(type));
         }
 
-        public void SetEnabled(bool enabled)
+        public override void Interact()
         {
-            if (pickup == null) { pickup = (VRC_Pickup)GetComponent(typeof(VRC_Pickup)); }
-            pickup.pickupable = enabled;
+            board._SelectPlacer(this);
         }
-        [PublicAPI] public void _NextType()
-        {
-            index = (byte)((index + 1) % types.Length);
-            currentType = types[index];
-            _Refresh();
-        }
-        [PublicAPI] public void _PreviousType()
-        {
-            index = (byte)(((index - 1) + types.Length) % types.Length);
-            currentType = types[index];
-            _Refresh();
-        }
-        public void _Refresh()
-        {
-            if (currentType == "" || currentType == null) { _Setup();return; }
-            foreach(Transform child in pieceMeshParent)
-            {
-                child.gameObject.SetActive(child.name == currentType);
-            }
-            availableText.text = "Available " + currentType + "s";
-            pieceCount.text = board.GetPiecesAvailableCount(currentType).ToString();
-        }
+
+        public override void OnPickup() { board.clickSound.Play(); }
+
         public override void OnDrop()
         {
-            Vector3 pos = board.pieces_parent.InverseTransformPoint(transform.position); //TODO board should have methods to get coordinates from position and vice versa, also for Piece placement
-            int x = (int)pos.x*-1-1;
-            int y = (int)pos.z*-1-1;
-            if (board.currentRules.anarchy && (board.GetPiecesAvailableCount(currentType)>0) )
-            {
-                Piece captured = board.GetPiece(x, y);
-                if (captured != null) captured._Capture();
-                Piece spawned = board._SpawnPiece(x, y, white, currentType);
-                if (spawned != null)
-                {
-                    spawned.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, nameof(spawned.PieceMovedAudio));
-                }
-            }
+            Vector2 square = board._GetSquareAt(transform.position);
+            _PutBack();
+            _Place(Mathf.RoundToInt(square.x), Mathf.RoundToInt(square.y));
+        }
+
+        /// <summary>Raises the piece to show that it is selected.</summary>
+        public void _Lift()
+        {
+            transform.localPosition = Vector3.up * LiftedHeight;
+        }
+
+        public void _PutBack()
+        {
             transform.localPosition = Vector3.zero;
             transform.localRotation = Quaternion.identity;
-            _Refresh();
         }
-        public void OnEnable()
+
+        /// <summary>Puts a new piece on a square, replacing the piece that stands there.</summary>
+        public void _Place(int x, int y)
         {
-            _Setup();
+            if (board.isValidCoordinate(x, y)) board.chessManager._PlacePiece(type, white, x, y);
+            else board.clickSound.Play();
         }
     }
-
 }

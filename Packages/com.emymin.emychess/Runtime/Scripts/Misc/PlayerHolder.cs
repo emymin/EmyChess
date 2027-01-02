@@ -1,29 +1,40 @@
-﻿
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
-using VRC.Udon;
 
 namespace Emychess.Misc
 {
     /// <summary>
-    /// Stores a player reference using object ownership, to keep track of who's playing
+    /// Carries a player's request for a seat to the owner of the table. Being the owner of this object
+    /// proves who asks.
     /// </summary>
     [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
     public class PlayerHolder : UdonSharpBehaviour
     {
-        /// <summary>
-        /// Can't set owner on an object without any networked data on it, so I'm just gonna put a smol synced bool that doesn't do anything
-        /// </summary>
-        [UdonSynced]
-        private bool _donotuse;
-        public void _SetOwner()
+        [UdonSynced][HideInInspector] public int requesterPlayerId = -1;
+        /// <summary>Tells one request from another. 0 as long as there was none.</summary>
+        [UdonSynced][HideInInspector] public int requestNonce;
+
+        public void _BeginSeatRequest()
         {
-            Networking.SetOwner(Networking.LocalPlayer, this.gameObject);
+            int nonce = Networking.GetServerTimeInMilliseconds();
+            if (nonce == 0 || nonce == requestNonce) nonce++;
+            requestNonce = nonce;
+            requesterPlayerId = Networking.LocalPlayer.playerId;
+            Send();
         }
-        public VRCPlayerApi GetOwner()
+
+        /// <summary>Sends the same request again, or a new one if somebody else has asked meanwhile.</summary>
+        public void _RetrySeatRequest()
         {
-            return Networking.GetOwner(this.gameObject);
+            if (requesterPlayerId == Networking.LocalPlayer.playerId) Send();
+            else _BeginSeatRequest();
+        }
+
+        private void Send()
+        {
+            Networking.SetOwner(Networking.LocalPlayer, gameObject);
+            RequestSerialization();
         }
     }
 }

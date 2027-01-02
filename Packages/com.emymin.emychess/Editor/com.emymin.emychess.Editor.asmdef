@@ -8,7 +8,10 @@
         "UdonSharp",
         "com.emymin.emychess",
         "UdonSharp.Editor",
-        "UdonSharp.Runtime"
+        "UdonSharp.Runtime",
+        "VRC.Udon",
+        "VRC.Udon.Editor",
+        "VRC.Udon.Serialization.OdinSerializer"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

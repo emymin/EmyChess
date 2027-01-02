@@ -1,0 +1,23 @@
+fileFormatVersion: 2
+guid: 6b0c1e1f0a5d4c5f9d1f2b7a83c4e6d1
+TrueTypeFontImporter:
+  externalObjects: {}
+  serializedVersion: 4
+  fontSize: 16
+  forceTextureCase: -2
+  characterSpacing: 0
+  characterPadding: 1
+  includeFontData: 1
+  fontName: Anta
+  fontNames:
+  - Anta
+  fallbackFontReferences:
+  - {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+  customCharacters: 
+  fontRenderingMode: 0
+  ascentCalculationMode: 1
+  useLegacyBoundsCalculation: 0
+  shouldRoundAdvanceValue: 1
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

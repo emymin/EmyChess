@@ -1,0 +1,199 @@
+fileFormatVersion: 2
+guid: 4ff181e2bebab95fedae96c816ef7de1
+ModelImporter:
+  serializedVersion: 23
+  fileIDToRecycleName:
+    100000: Button_56x50
+    100002: Button_90x74
+    100004: Button_90x96
+    100006: Button_110x96
+    100008: Button_162x74
+    100010: Button_170x72
+    100012: Button_180x56
+    100014: Button_180x60
+    100016: Button_180x72
+    100018: Button_180x88
+    100020: Button_220x88
+    100022: Button_264x92
+    100024: Button_340x88
+    100026: Button_440x92
+    100028: Button_520x62
+    100030: Button_520x84
+    100032: Button_643x92
+    100034: Button_780x80
+    100036: Box
+    100038: Hexagon
+    100040: //RootNode
+    400000: Button_56x50
+    400002: Button_90x74
+    400004: Button_90x96
+    400006: Button_110x96
+    400008: Button_162x74
+    400010: Button_170x72
+    400012: Button_180x56
+    400014: Button_180x60
+    400016: Button_180x72
+    400018: Button_180x88
+    400020: Button_220x88
+    400022: Button_264x92
+    400024: Button_340x88
+    400026: Button_440x92
+    400028: Button_520x62
+    400030: Button_520x84
+    400032: Button_643x92
+    400034: Button_780x80
+    400036: Box
+    400038: Hexagon
+    400040: //RootNode
+    2100000: TableRim
+    2300000: Button_56x50
+    2300002: Button_90x74
+    2300004: Button_90x96
+    2300006: Button_110x96
+    2300008: Button_162x74
+    2300010: Button_170x72
+    2300012: Button_180x56
+    2300014: Button_180x60
+    2300016: Button_180x72
+    2300018: Button_180x88
+    2300020: Button_220x88
+    2300022: Button_264x92
+    2300024: Button_340x88
+    2300026: Button_440x92
+    2300028: Button_520x62
+    2300030: Button_520x84
+    2300032: Button_643x92
+    2300034: Button_780x80
+    2300036: Box
+    2300038: Hexagon
+    3300000: Button_56x50
+    3300002: Button_90x74
+    3300004: Button_90x96
+    3300006: Button_110x96
+    3300008: Button_162x74
+    3300010: Button_170x72
+    3300012: Button_180x56
+    3300014: Button_180x60
+    3300016: Button_180x72
+    3300018: Button_180x88
+    3300020: Button_220x88
+    3300022: Button_264x92
+    3300024: Button_340x88
+    3300026: Button_440x92
+    3300028: Button_520x62
+    3300030: Button_520x84
+    3300032: Button_643x92
+    3300034: Button_780x80
+    3300036: Box
+    3300038: Hexagon
+    4300000: Button_56x50
+    4300002: Button_90x74
+    4300004: Button_90x96
+    4300006: Button_110x96
+    4300008: Button_162x74
+    4300010: Button_170x72
+    4300012: Button_180x56
+    4300014: Button_180x60
+    4300016: Button_180x72
+    4300018: Button_180x88
+    4300020: Button_220x88
+    4300022: Button_264x92
+    4300024: Button_340x88
+    4300026: Button_440x92
+    4300028: Button_520x62
+    4300030: Button_520x84
+    4300032: Button_643x92
+    4300034: Button_780x80
+    4300036: Box
+    4300038: Hexagon
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TableRim
+    second: {fileID: 2100000, guid: 0e7e63d3272056be37a7ed3989730309, type: 2}
+  materials:
+    importMaterials: 1
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  animations:
+    legacyGenerateAnimations: 4
+    bakeSimulation: 0
+    resampleCurves: 1
+    optimizeGameObjects: 0
+    motionNodeName: 
+    rigImportErrors: 
+    rigImportWarnings: 
+    animationImportErrors: 
+    animationImportWarnings: 
+    animationRetargetingWarnings: 
+    animationDoRetargetingWarnings: 0
+    importAnimatedCustomProperties: 0
+    importConstraints: 0
+    animationCompression: 1
+    animationRotationError: 0.5
+    animationPositionError: 0.5
+    animationScaleError: 0.5
+    animationWrapMode: 0
+    extraExposedTransformPaths: []
+    extraUserProperties: []
+    clipAnimations: []
+    isReadable: 1
+  meshes:
+    lODScreenPercentages: []
+    globalScale: 1
+    meshCompression: 0
+    addColliders: 0
+    useSRGBMaterialColor: 1
+    importVisibility: 1
+    importBlendShapes: 1
+    importCameras: 1
+    importLights: 1
+    swapUVChannels: 0
+    generateSecondaryUV: 0
+    useFileUnits: 1
+    optimizeMeshForGPU: 1
+    keepQuads: 0
+    weldVertices: 1
+    preserveHierarchy: 0
+    indexFormat: 0
+    secondaryUVAngleDistortion: 8
+    secondaryUVAreaDistortion: 15.000001
+    secondaryUVHardAngle: 88
+    secondaryUVPackMargin: 4
+    useFileScale: 1
+    previousCalculatedGlobalScale: 1
+    hasPreviousCalculatedGlobalScale: 0
+  tangentSpace:
+    normalSmoothAngle: 60
+    normalImportMode: 0
+    tangentImportMode: 3
+    normalCalculationMode: 4
+    legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 0
+    blendShapeNormalImportMode: 1
+    normalSmoothingSource: 0
+  importAnimation: 1
+  copyAvatar: 0
+  humanDescription:
+    serializedVersion: 2
+    human: []
+    skeleton: []
+    armTwist: 0.5
+    foreArmTwist: 0.5
+    upperLegTwist: 0.5
+    legTwist: 0.5
+    armStretch: 0.05
+    legStretch: 0.05
+    feetSpacing: 0
+    rootMotionBoneName: 
+    hasTranslationDoF: 0
+    hasExtraRoot: 0
+    skeletonHasParents: 1
+  lastHumanDescriptionAvatarSource: {instanceID: 0}
+  animationType: 0
+  humanoidOversampling: 1
+  additionalBone: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
