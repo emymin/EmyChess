@@ -1,11 +1,9 @@
 using UdonSharp;
 using UnityEngine;
-using VRC.SDKBase;
 
 namespace Emychess.Interactions
 {
-    /// <summary>A local desktop-only interaction collider for one legal destination square.</summary>
-    // The prefab keeps each target inactive until Board exposes a selected piece's legal moves.
+    /// <summary>A square that a desktop player can click. It is only active while the selected piece can go there.</summary>
     [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
     public class LegalMoveTarget : UdonSharpBehaviour
     {
@@ -15,9 +13,7 @@ namespace Emychess.Interactions
 
         public override void Interact()
         {
-            VRCPlayerApi localPlayer = Networking.LocalPlayer;
-            if (localPlayer == null || localPlayer.IsUserInVR() || board == null) return;
-            board.TryDesktopMove(x, y);
+            board._ClickSquare(x, y);
         }
     }
 }

@@ -1,9 +1,10 @@
-﻿using UdonSharp;
+using UdonSharp;
 using UnityEngine;
 
 namespace Emychess.Interactions
 {
     /// <summary>One of the real pieces a pawn can become. Clicking it promotes the pawn.</summary>
+    [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
     public class PromotionButton : UdonSharpBehaviour
     {
         public PromotionPicker picker;
@@ -19,8 +20,7 @@ namespace Emychess.Interactions
 
         public override void Interact()
         {
-            picker.PromoteTo(promotionType);
+            picker.board.chessManager._PromotePawn(promotionType);
         }
     }
-
 }

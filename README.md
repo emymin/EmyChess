@@ -58,6 +58,12 @@ The prefab follows VRChat's rules for Quest worlds, but has not been tested on a
 - One table has about 45,000 triangles. VRChat [recommends](https://creators.vrchat.com/platforms/android/quest-content-optimization/) about 250,000 for a whole Quest world, so plan the number of tables with that in mind
 - Bake the lights of your world. `ExampleScene` has one realtime light with soft shadows, which is only meant for a quick look
 
+### Benchmark
+Press Play in the Unity editor with a chess table in the scene that nobody uses, then choose `EmyChess > Benchmark` in the menu. It plays through an import, a capture, undo, replay and export, and writes how long each takes to the Console, next to the average of the last run. The table is empty again afterwards. Compare times from the same computer only.
+
+### For developers
+The table syncs one position, as a FEN in `ChessManager.syncedFen`. Every player's game sets up its own pieces from it, so pieces, squares and the promotion tray are never synced themselves. `Notation` reads and writes FEN and PGN, `DefaultRules` knows the legal moves, and `Board` shows the pieces and handles clicks. To change the number of spare pieces, open the prefab, select `Board` and press `Generate pieces`.
+
 ### Known issue
 The legs of the table are not in this repository, so the table top floats until you put your own table under it. If your table sticks through it, move or hide `TableUI/TableTop`.
 

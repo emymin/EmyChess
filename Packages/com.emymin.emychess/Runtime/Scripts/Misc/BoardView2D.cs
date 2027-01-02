@@ -53,10 +53,13 @@ namespace Emychess.Misc
         public float wristDistance = 0.1f;
 
         private const float RefreshInterval = 0.25f;
-        private string[] spriteTypes = { "pawn", "knight", "bishop", "rook", "queen", "king" };
+        /// <summary>The letters of the pieces in the order of the sprites.</summary>
+        private const string SpriteLetters = "PNBRQK";
         private Vector3 openPosition;
         private float size = 1f;
         private float nextRefresh;
+        private string shownPosition = "";
+        private Collider viewCollider;
         private bool open;
         private bool blackAtBottom;
         private bool held;
@@ -69,6 +72,8 @@ namespace Emychess.Misc
         public void Start()
         {
             openPosition = view.transform.localPosition;
+            viewCollider = view.GetComponent<Collider>();
+            LabelSquares();
             view.gameObject.SetActive(false);
             face.gameObject.SetActive(false);
             wristHint.text = "";
@@ -94,6 +99,7 @@ namespace Emychess.Misc
             view.transform.localPosition = openPosition;
             view.transform.rotation = Quaternion.LookRotation(view.transform.position - HeadPosition());
             FaceViewer();
+            LabelSquares();
         }
 
         [PublicAPI] public void _Larger() { Resize(size * sizeStep); }
@@ -109,6 +115,7 @@ namespace Emychess.Misc
         [PublicAPI] public void _Flip()
         {
             blackAtBottom = !blackAtBottom;
+            LabelSquares();
             RefreshBoard();
         }
 
@@ -119,44 +126,56 @@ namespace Emychess.Misc
             RefreshBoard();
         }
 
-        private void RefreshBoard()
+        private void LabelSquares()
         {
-            for (int x = 0; x < 8; x++)
-            {
-                for (int y = 0; y < 8; y++)
-                {
-                    int index = x * 8 + y;
-                    bool lastMove = chessManager.hasLastMove &&
-                                    (index == chessManager.lastMoveFrom || index == chessManager.lastMoveTo);
-                    bool light = ((x + y) & 1) != 0;
-                    Color color = light ? (lastMove ? lightLastMove : lightSquare) : (lastMove ? darkLastMove : darkSquare);
-                    Sprite sprite = SpriteOf(chessManager.board.GetPiece(x, y));
-
-                    // Changing an image redraws the whole canvas, so only touch what is different.
-                    int shownAt = blackAtBottom ? 63 - index : index;
-                    Image square = squares[shownAt];
-                    if (square.color != color) square.color = color;
-                    Image piece = pieces[shownAt];
-                    if (piece.sprite != sprite) piece.sprite = sprite;
-                    if (piece.enabled != (sprite != null)) piece.enabled = sprite != null;
-                }
-            }
             for (int i = 0; i < 8; i++)
             {
-                fileLabels[i].text = "abcdefgh".Substring(blackAtBottom ? 7 - i : i, 1);
+                fileLabels[i].text = Notation.GetFileLetter(blackAtBottom ? 7 - i : i);
                 rankLabels[i].text = (blackAtBottom ? i + 1 : 8 - i).ToString();
             }
         }
 
-        private Sprite SpriteOf(Piece piece)
+        /// <summary>Draws the position of the table, if it is not the one that is shown already.</summary>
+        private void RefreshBoard()
         {
-            if (piece == null) return null;
-            Sprite[] sprites = piece.white ? whiteSprites : blackSprites;
-            for (int i = 0; i < spriteTypes.Length; i++)
+            string lastMove = chessManager.hasLastMove ? chessManager.lastMoveFrom + "-" + chessManager.lastMoveTo : "";
+            string position = chessManager.syncedFen + lastMove + blackAtBottom;
+            if (position == shownPosition || chessManager.syncedFen == "") return;
+            shownPosition = position;
+
+            string placement = Notation.ExpandPlacement(chessManager.syncedFen);
+            for (int index = 0; index < squares.Length; index++)
             {
-                if (spriteTypes[i] == piece.type) return sprites[i];
+                int x = index / 8;
+                int y = index % 8;
+                int shownAt = blackAtBottom ? 63 - index : index;
+                bool marked = chessManager.hasLastMove && (index == chessManager.lastMoveFrom || index == chessManager.lastMoveTo);
+                ShowSquare(squares[shownAt], GetSquareColor((x + y) % 2 != 0, marked));
+                ShowPiece(pieces[shownAt], placement.Substring(Notation.GetPlacementIndex(x, y), 1));
             }
-            return null;
+        }
+
+        private Color GetSquareColor(bool light, bool marked)
+        {
+            if (light) return marked ? lightLastMove : lightSquare;
+            return marked ? darkLastMove : darkSquare;
+        }
+
+        // Changing an image redraws the whole canvas, so only what is different gets touched.
+        private void ShowSquare(Image square, Color color)
+        {
+            if (square.color != color) square.color = color;
+        }
+
+        private void ShowPiece(Image image, string symbol)
+        {
+            string letter = symbol.ToUpper();
+            int type = SpriteLetters.IndexOf(letter);
+            Sprite[] sprites = symbol == letter ? whiteSprites : blackSprites;
+            Sprite sprite = type < 0 ? null : sprites[type];
+            if (image.sprite == sprite) return;
+            image.sprite = sprite;
+            image.enabled = sprite != null;
         }
 
         /// <summary>Runs after the avatars have moved, so that a worn view does not lag behind the arm.</summary>
@@ -164,10 +183,15 @@ namespace Emychess.Misc
         {
             if (!open) return;
             if (view.IsHeld) WhileHeld();
-            else if (held) LetGo();
-            else if (worn) FollowWrist();
-            if (!view.IsHeld) view.pickupable = CanBeGrabbed();
+            else WhileFree();
             FaceViewer();
+        }
+
+        private void WhileFree()
+        {
+            if (held) LetGo();
+            if (worn) FollowWrist();
+            view.pickupable = CanBeGrabbed();
         }
 
         private bool CanBeGrabbed()
@@ -185,7 +209,7 @@ namespace Emychess.Misc
         private float DistanceTo(VRCPlayerApi.TrackingDataType hand)
         {
             Vector3 position = Networking.LocalPlayer.GetTrackingData(hand).position;
-            return Vector3.Distance(view.GetComponent<Collider>().ClosestPoint(position), position);
+            return Vector3.Distance(viewCollider.ClosestPoint(position), position);
         }
 
         private void WhileHeld()

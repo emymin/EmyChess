@@ -1,18 +1,14 @@
-
 using UdonSharp;
 using UnityEngine;
 using UnityEngine.UI;
 using VRC.SDKBase;
-using VRC.Udon;
-using System;
-using Emychess.Interactions;
 using JetBrains.Annotations;
 using VRC.Udon.Common.Interfaces;
 
 namespace Emychess
 {
     /// <summary>
-    /// Timer behaviour
+    /// The chess clock. Its owner counts the time down, the other players see the synced time.
     /// </summary>
     [UdonBehaviourSyncMode(BehaviourSyncMode.Continuous)]
     public class Timer : UdonSharpBehaviour
@@ -47,19 +43,73 @@ namespace Emychess
         public AudioSource warningAudioSource;
         public AudioClip oneMinuteWarningSfx;
         public AudioClip tenSecondWarningSfx;
-        
 
+        private const float MaximumTime = 60f * 60f * 99f;
+        private const float LongWarning = 60f;
+        private const float ShortWarning = 10f;
         private float[] timePresets = new float[] { 0f, 60f, 180f, 300f, 600f, 900f, 1800f }; // zero is no time control
         private float[] incrementPresets = new float[] { 0f, 1f, 2f, 3f, 5f, 10f, 15f, 30f };
+        private Color warningColor = new Color(1f, 0.32f, 0.28f, 1f);
+        private Color brightColor = new Color(0.58f, 0.95f, 0.95f, 1f);
+        private Color dimColor = new Color(0.36f, 0.56f, 0.57f, 1f);
 
         private float startingTimeWhite;
         private float startingTimeBlack;
         private float lastTick;
-        private bool minuteWarnedWhite;
-        private bool minuteWarnedBlack;
-        private bool tenSecondWarnedWhite;
-        private bool tenSecondWarnedBlack;
-        
+
+        public void Start()
+        {
+            if (Networking.IsMaster) _ResetTimer(0f);
+        }
+
+        public override void OnDeserialization()
+        {
+            _RefreshDisplay();
+        }
+
+        public override void OnOwnershipTransferred(VRCPlayerApi newOwner)
+        {
+            chessManager._ReplaceSleepingOwners();
+        }
+
+        #region Display
+        /// <summary>Tells the clock what a full bar means for the current game, zero when no game is running.</summary>
+        public void _SetStartingTimes(float white, float black)
+        {
+            startingTimeWhite = white;
+            startingTimeBlack = black;
+            _RefreshDisplay();
+        }
+
+        public void _RefreshDisplay()
+        {
+            RefreshSide(true);
+            RefreshSide(false);
+            incrementDisplay.text = incrementSeconds < 1f ? "No increment" : "+" + Mathf.RoundToInt(incrementSeconds) + "s per move";
+        }
+
+        private void RefreshSide(bool white)
+        {
+            float time = white ? timeWhite : timeBlack;
+            float startingTime = white ? startingTimeWhite : startingTimeBlack;
+            // Whole seconds are enough for the bars, and each change makes Unity redraw the clock.
+            float timeLeft = startingTime <= 0f ? 1f : Mathf.Clamp01(Mathf.Ceil(time) / startingTime);
+            Text display = white ? displayWhite : displayBlack;
+            display.text = GetTimeString(time);
+            display.color = GetDigitColor(white, time);
+            // The bars shrink towards each player's own end of the clock.
+            if (white) timeLeftWhite.anchorMin = new Vector2(1f - timeLeft, 0f);
+            else timeLeftBlack.anchorMax = new Vector2(timeLeft, 1f);
+        }
+
+        /// <summary>Dims the waiting player's clock, or before a game the one that is not being set.</summary>
+        private Color GetDigitColor(bool white, float time)
+        {
+            if (time > 0f && time <= ShortWarning) return warningColor;
+            bool highlighted = isStarted ? isCurrentSideWhite == white : splitSide != (white ? 2 : 1);
+            return highlighted ? brightColor : dimColor;
+        }
+
         /// <summary>Formats a clock as 6:51, 1:05:00 or, below ten seconds, 9.4.</summary>
         public string GetTimeString(float time)
         {
@@ -70,85 +120,54 @@ namespace Emychess
             if (total < 3600) return total / 60 + ":" + seconds;
             return total / 3600 + ":" + (total / 60 % 60).ToString("D2") + ":" + seconds;
         }
+        #endregion
 
-        /// <summary>Tells the clock what a full bar means for the current game, zero when no game is running.</summary>
-        public void _SetStartingTimes(float white, float black)
-        {
-            startingTimeWhite = white;
-            startingTimeBlack = black;
-            _RefreshDisplay();
-        }
-
-        private float GetTimeLeft(float time, float fullTime)
-        {
-            return fullTime <= 0f ? 1f : Mathf.Clamp01(time / fullTime);
-        }
-
-        private Color GetDigitColor(float time, bool highlighted)
-        {
-            if (time > 0f && time <= 10f) return new Color(1f, 0.32f, 0.28f, 1f);
-            return highlighted ? new Color(0.58f, 0.95f, 0.95f, 1f) : new Color(0.36f, 0.56f, 0.57f, 1f);
-        }
-
-        public void _RefreshDisplay()
-        {
-            displayWhite.text = GetTimeString(timeWhite);
-            displayBlack.text = GetTimeString(timeBlack);
-            // Dims the waiting player's clock, or before a game the one that is not being set.
-            displayWhite.color = GetDigitColor(timeWhite, isStarted ? isCurrentSideWhite : splitSide != 2);
-            displayBlack.color = GetDigitColor(timeBlack, isStarted ? !isCurrentSideWhite : splitSide != 1);
-            // The bars shrink towards each player's own end of the clock.
-            timeLeftWhite.anchorMin = new Vector2(1f - GetTimeLeft(timeWhite, startingTimeWhite), 0f);
-            timeLeftBlack.anchorMax = new Vector2(GetTimeLeft(timeBlack, startingTimeBlack), 1f);
-            incrementDisplay.text = incrementSeconds < 1f ? "No increment" : "+" + Mathf.RoundToInt(incrementSeconds) + "s per move";
-        }
-        public override void OnDeserialization()
-        {
-            _RefreshDisplay();
-        }
+        #region Setting up the clock
+        [PublicAPI] public void _TimeDown() { StepTime(false); }
+        [PublicAPI] public void _TimeUp() { StepTime(true); }
+        [PublicAPI] public void _IncrementDown() { StepIncrement(false); }
+        [PublicAPI] public void _IncrementUp() { StepIncrement(true); }
 
         /// <summary>
-        /// Sets the time for a specific side
+        /// Chooses whose time - and + change: both players, White only, Black only,
+        /// and back to both, which gives them the longer of the two times.
         /// </summary>
-        /// <param name="time">Time in seconds, maximum is 99 hours</param>
-        /// <param name="white">Specified side</param>
-        /// <returns></returns>
-        public bool _SetTime(float time,bool white)
+        [PublicAPI] public void _CycleSplit()
         {
-            if (time <= 60 * 60 * 99 && time>=0)
+            if (!CanSetUpClock()) return;
+            Networking.SetOwner(Networking.LocalPlayer, gameObject);
+            splitSide = (byte)((splitSide + 1) % 3);
+            float longest = Mathf.Max(timeWhite, timeBlack);
+            // Two different times only make sense if there is a time control.
+            if (longest <= 0f) longest = timePresets[1];
+            if (splitSide == 0 || timeWhite <= 0f) SetBothTimes(longest);
+            _RefreshDisplay();
+        }
+
+        private bool CanSetUpClock()
+        {
+            return !isStarted && !chessManager.inProgress;
+        }
+
+        private void StepTime(bool up)
+        {
+            if (!CanSetUpClock()) return;
+            if (splitSide == 0)
             {
-                if (Networking.GetOwner(this.gameObject) != Networking.LocalPlayer)
-                {
-                    Networking.SetOwner(Networking.LocalPlayer, this.gameObject);
-                }
-
-                if (white)
-                {
-                    timeWhite = time;
-                    if (time > 60f) minuteWarnedWhite = false;
-                    if (time > 10f) tenSecondWarnedWhite = false;
-                }
-                else
-                {
-                    timeBlack = time;
-                    if (time > 60f) minuteWarnedBlack = false;
-                    if (time > 10f) tenSecondWarnedBlack = false;
-                }
-                _RefreshDisplay();
-                return true;
+                SetBothTimes(StepPreset(timePresets, Mathf.Max(timeWhite, timeBlack), up));
+                return;
             }
-            else { return false; }
+            bool white = splitSide == 1;
+            float time = StepPreset(timePresets, white ? timeWhite : timeBlack, up);
+            if (time > 0f) _SetTime(time, white); // the clock only runs with a time on both sides
         }
-        /// <summary>
-        /// Sets the time for both sides, see <see cref="_SetTime(float, bool)"/>
-        /// </summary>
-        /// <param name="time"></param>
-        /// <returns></returns>
-        public bool _SetTimeBothSides(float time)
+
+        private void StepIncrement(bool up)
         {
-            bool successwhite = _SetTime(time, true);
-            bool successblack = _SetTime(time, false);
-            return successwhite && successblack;
+            if (!CanSetUpClock()) return;
+            Networking.SetOwner(Networking.LocalPlayer, gameObject);
+            incrementSeconds = StepPreset(incrementPresets, incrementSeconds, up);
+            _RefreshDisplay();
         }
 
         /// <summary>The next preset above or below a value, or the value itself at either end.</summary>
@@ -162,204 +181,103 @@ namespace Emychess
             return current;
         }
 
-        private bool CanSetUpClock()
+        /// <param name="time">Seconds</param>
+        public void _SetTime(float time, bool white)
         {
-            return !isStarted && (chessManager == null || !chessManager.inProgress);
+            if (!Networking.IsOwner(gameObject)) Networking.SetOwner(Networking.LocalPlayer, gameObject);
+            time = Mathf.Clamp(time, 0f, MaximumTime);
+            if (white) timeWhite = time;
+            else timeBlack = time;
+            RefreshSide(white);
         }
 
-        private void StepTime(bool up)
+        private void SetBothTimes(float time)
         {
-            if (!CanSetUpClock()) return;
-            if (splitSide == 0)
-            {
-                _SetTimeBothSides(StepPreset(timePresets, Mathf.Max(timeWhite, timeBlack), up));
-                return;
-            }
-            bool white = splitSide == 1;
-            float time = StepPreset(timePresets, white ? timeWhite : timeBlack, up);
-            if (time > 0f) _SetTime(time, white); // the clock only runs with a time on both sides
+            _SetTime(time, true);
+            _SetTime(time, false);
         }
+        #endregion
 
-        [PublicAPI] public void _TimeDown() { StepTime(false); }
-        [PublicAPI] public void _TimeUp() { StepTime(true); }
-
-        /// <summary>
-        /// Chooses whose time - and + change: both players, White only, Black only,
-        /// and back to both, which gives them the longer of the two times.
-        /// </summary>
-        [PublicAPI] public void _CycleSplit()
-        {
-            if (!CanSetUpClock()) return;
-            Networking.SetOwner(Networking.LocalPlayer, gameObject);
-            splitSide = (byte)((splitSide + 1) % 3);
-            float longest = Mathf.Max(timeWhite, timeBlack);
-            if (splitSide == 0) _SetTimeBothSides(longest);
-            else if (longest <= 0f) _SetTimeBothSides(timePresets[1]);
-            else _RefreshDisplay();
-        }
-
-        public void _RestoreClockState(float whiteTime, float blackTime, bool whiteSide)
-        {
-            Networking.SetOwner(Networking.LocalPlayer, gameObject);
-            timeWhite = Mathf.Max(0f, whiteTime);
-            timeBlack = Mathf.Max(0f, blackTime);
-            isCurrentSideWhite = whiteSide;
-            isStarted = timeWhite > 0f && timeBlack > 0f;
-            lastTick = Time.time;
-            _RefreshDisplay();
-        }
-
-        private void StepIncrement(bool up)
-        {
-            if (!CanSetUpClock()) return;
-            Networking.SetOwner(Networking.LocalPlayer, gameObject);
-            incrementSeconds = StepPreset(incrementPresets, incrementSeconds, up);
-            _RefreshDisplay();
-        }
-
-        [PublicAPI] public void _IncrementDown() { StepIncrement(false); }
-        [PublicAPI] public void _IncrementUp() { StepIncrement(true); }
-
-        /// <summary>
-        /// Start the timer for the specified side
-        /// </summary>
-        /// <param name="white"></param>
-        public void _StartCountDown(bool white)
-        {
-            if (chessManager == null || !chessManager.inProgress || chessManager.IsGameFinished()) return;
-            if(timeBlack>0 && timeWhite > 0)
-            {
-
-                Networking.SetOwner(Networking.LocalPlayer, this.gameObject); //TODO the side currently counting down should have ownership of the timer
-                isCurrentSideWhite = white;
-                lastTick = Time.time;
-                splitSide = 0;
-                isStarted = true;
-            }
-            _RefreshDisplay();
-        }
+        #region Running the clock
         public void _ResetTimer(float time)
         {
-            Networking.SetOwner(Networking.LocalPlayer, this.gameObject);
-            minuteWarnedWhite = minuteWarnedBlack = false;
-            tenSecondWarnedWhite = tenSecondWarnedBlack = false;
-            _SetTimeBothSides(time);
             splitSide = 0;
             isStarted = false;
             isCurrentSideWhite = true;
+            SetBothTimes(time);
             _RefreshDisplay();
         }
-        /// <summary>
-        /// Switches the currently counting down side
-        /// </summary>
+
+        /// <summary>Goes on from the times of an earlier move.</summary>
+        public void _RestoreClockState(float whiteTime, float blackTime, bool whiteSide)
+        {
+            isStarted = false;
+            _SetTime(whiteTime, true);
+            _SetTime(blackTime, false);
+            _StartCountDown(whiteSide);
+        }
+
+        /// <summary>Starts the clock of one side, if the game has a time control.</summary>
+        public void _StartCountDown(bool white)
+        {
+            Networking.SetOwner(Networking.LocalPlayer, gameObject);
+            isCurrentSideWhite = white;
+            isStarted = timeWhite > 0f && timeBlack > 0f;
+            splitSide = 0;
+            lastTick = Time.time;
+            _RefreshDisplay();
+        }
+
+        /// <summary>Ends the turn of the side whose clock is running.</summary>
         public void _SwitchSide()
         {
-            if (!isStarted || chessManager == null || !chessManager.inProgress || chessManager.IsGameFinished()) return;
-            if (isStarted && incrementSeconds > 0f)
-            {
-                float currentTime = isCurrentSideWhite ? timeWhite : timeBlack;
-                float maximumTime = 60f * 60f * 99f;
-                _SetTime(Mathf.Min(currentTime + incrementSeconds, maximumTime), isCurrentSideWhite);
-            }
+            if (!isStarted) return;
+            _SetTime((isCurrentSideWhite ? timeWhite : timeBlack) + incrementSeconds, isCurrentSideWhite);
             _StartCountDown(!isCurrentSideWhite);
-        }
-
-        private void CheckTimeWarnings(float previousTime, float newTime, bool white)
-        {
-            if (previousTime >= 60f && newTime < 60f &&
-                (white ? !minuteWarnedWhite : !minuteWarnedBlack))
-            {
-                if (white) minuteWarnedWhite = true; else minuteWarnedBlack = true;
-                SendCustomNetworkEvent(NetworkEventTarget.All, nameof(PlayOneMinuteWarning));
-            }
-            if (previousTime >= 10f && newTime < 10f &&
-                (white ? !tenSecondWarnedWhite : !tenSecondWarnedBlack))
-            {
-                if (white) tenSecondWarnedWhite = true; else tenSecondWarnedBlack = true;
-                SendCustomNetworkEvent(NetworkEventTarget.All, nameof(PlayTenSecondWarning));
-            }
-        }
-
-        [PublicAPI] public void PlayOneMinuteWarning()
-        {
-            AudioClip clip = oneMinuteWarningSfx != null ? oneMinuteWarningSfx : chessManager.board.pieceMovedClip;
-            PlayWarningClip(clip);
-        }
-
-        [PublicAPI] public void PlayTenSecondWarning()
-        {
-            AudioClip clip = tenSecondWarningSfx != null ? tenSecondWarningSfx : chessManager.board.pieceCapturedClip;
-            PlayWarningClip(clip);
-        }
-
-        private void PlayWarningClip(AudioClip clip)
-        {
-            AudioSource source = warningAudioSource != null ? warningAudioSource : chessManager.sfxAudioSource;
-            if (source != null && clip != null) source.PlayOneShot(clip, 0.65f);
-        }
-
-        public void Update()
-        {
-            if (!isStarted || !Networking.IsOwner(gameObject))
-            {
-                // Whoever takes the clock over goes on from the synced time.
-                lastTick = Time.time;
-                return;
-            }
-            if (chessManager == null || !chessManager.inProgress || chessManager.IsGameFinished())
-            {
-                _StopForGameOver();
-                return;
-            }
-            float elapsed = Time.time - lastTick;
-            if (elapsed < Mathf.Max(0.02f, displayRefreshInterval)) return;
-
-            lastTick = Time.time;
-            if (chessManager.IsPaused()) return;
-            float previousTime = isCurrentSideWhite ? timeWhite : timeBlack;
-            float newTime = previousTime - elapsed;
-            CheckTimeWarnings(previousTime, newTime, isCurrentSideWhite);
-            bool success = _SetTime(newTime, isCurrentSideWhite);
-            if (!success && newTime <= 0 && chessManager.inProgress)
-            {
-                _SetTime(0f, isCurrentSideWhite);
-                isStarted = false;
-                bool winningSide = !isCurrentSideWhite;
-                if (chessManager.board.currentRules.HasInsufficientMaterial(winningSide, chessManager.board))
-                {
-                    chessManager.gameOverMessage._SetGameOverMessage(8, winningSide);
-                    chessManager.SendCustomNetworkEvent(NetworkEventTarget.All, nameof(ChessManager.PlayDrawSfx));
-                    return;
-                }
-                chessManager.gameOverMessage._SetGameOverMessage(3, winningSide);
-                SendCustomNetworkEvent(NetworkEventTarget.All, nameof(PlayTimeUpVictory));
-            }
         }
 
         public void _StopForGameOver()
         {
             if (!isStarted) return;
             Networking.SetOwner(Networking.LocalPlayer, gameObject);
-            if (isCurrentSideWhite) timeWhite = Mathf.Max(0f, timeWhite);
-            else timeBlack = Mathf.Max(0f, timeBlack);
             isStarted = false;
             _RefreshDisplay();
         }
 
-        public override void OnOwnershipTransferred(VRCPlayerApi newOwner)
+        public void Update()
         {
-            if (chessManager != null) chessManager._ReplaceSleepingOwners();
+            float elapsed = Time.time - lastTick;
+            if (elapsed < displayRefreshInterval) return;
+            // Also without a running clock: whoever takes it over goes on from the synced time.
+            lastTick = Time.time;
+            if (isStarted && Networking.IsOwner(gameObject)) Tick(elapsed);
         }
 
-        [PublicAPI] public void PlayTimeUpVictory()
+        private void Tick(float elapsed)
         {
-            chessManager.PlayWinSfx();
-        }
-        public void Start()
-        {
-            if (Networking.IsMaster) { _ResetTimer(0); }
+            if (chessManager.GetTurn() < 0)
+            {
+                _StopForGameOver();
+                return;
+            }
+            if (chessManager.IsPaused()) return;
+
+            bool white = isCurrentSideWhite;
+            float timeBefore = white ? timeWhite : timeBlack;
+            float time = Mathf.Max(0f, timeBefore - elapsed);
+            _SetTime(time, white);
+            if (timeBefore >= LongWarning && time < LongWarning) PlayForEveryone(nameof(PlayOneMinuteWarning));
+            if (timeBefore >= ShortWarning && time < ShortWarning) PlayForEveryone(nameof(PlayTenSecondWarning));
+            if (time <= 0f) chessManager._LoseOnTime(white);
         }
 
+        private void PlayForEveryone(string soundEvent)
+        {
+            SendCustomNetworkEvent(NetworkEventTarget.All, soundEvent);
+        }
+
+        public void PlayOneMinuteWarning() { warningAudioSource.PlayOneShot(oneMinuteWarningSfx, 0.65f); }
+        public void PlayTenSecondWarning() { warningAudioSource.PlayOneShot(tenSecondWarningSfx, 0.65f); }
+        #endregion
     }
-
 }

@@ -43,6 +43,9 @@ namespace Emychess.Misc
         [Tooltip("How far beside a slider the finger still catches it.")]
         public float sliderMargin = 0.01f;
 
+        // Only what is this close to a finger gets checked in every frame, and this is how often the rest is looked through.
+        private const float NearDistance = 0.3f;
+        private const float SearchInterval = 0.1f;
         private const int Hands = 2;
         private const int None = -1;
         private VRCPlayerApi player;
@@ -50,6 +53,11 @@ namespace Emychess.Misc
         // One entry per hand and panel or object: the finger is where a press can start.
         private bool[] inFront;
         private bool[] outside;
+        private int[] nearPanels;
+        private int[] nearObjects;
+        private int nearPanelCount;
+        private int nearObjectCount;
+        private float nextSearch;
         private int[] heldButton = { None, None };
         private int[] heldSlider = { None, None };
 
@@ -64,6 +72,8 @@ namespace Emychess.Misc
 
             inFront = new bool[Hands * panels.Length];
             outside = new bool[Hands * objects.Length];
+            nearPanels = new int[panels.Length];
+            nearObjects = new int[objects.Length];
             objectRenderers = new Renderer[objects.Length];
             for (int i = 0; i < panels.Length; i++) panels[i].GetComponent<Collider>().enabled = false;
             for (int i = 0; i < objects.Length; i++)
@@ -76,14 +86,60 @@ namespace Emychess.Misc
         /// <summary>Runs after the avatars have moved, so that the finger is where the player sees it.</summary>
         public override void PostLateUpdate()
         {
-            for (int hand = 0; hand < Hands; hand++)
+            bool search = Time.time >= nextSearch;
+            if (!search && nearPanelCount == 0 && nearObjectCount == 0) return;
+
+            Vector3 left = Fingertip(true);
+            Vector3 right = Fingertip(false);
+            if (search) FindNearby(left, right);
+            UpdateHand(0, left);
+            UpdateHand(1, right);
+        }
+
+        private void FindNearby(Vector3 left, Vector3 right)
+        {
+            nextSearch = Time.time + SearchInterval;
+            nearPanelCount = 0;
+            for (int i = 0; i < panels.Length; i++)
             {
-                Vector3 finger = Fingertip(hand == 0);
-                bool free = player.GetPickupInHand(PickupHand(hand)) == null;
-                UpdateHeld(hand, finger, free);
-                CheckPanels(hand, finger, free);
-                CheckObjects(hand, finger, free);
+                RectTransform panel = panels[i];
+                float radius = panel.sizeDelta.magnitude * panel.lossyScale.z * 0.5f;
+                if (IsNear(panel, radius, left, right))
+                {
+                    nearPanels[nearPanelCount] = i;
+                    nearPanelCount++;
+                    continue;
+                }
+                inFront[i] = false;
+                inFront[panels.Length + i] = false;
             }
+            nearObjectCount = 0;
+            for (int i = 0; i < objects.Length; i++)
+            {
+                if (IsNear(objects[i].transform, 0f, left, right))
+                {
+                    nearObjects[nearObjectCount] = i;
+                    nearObjectCount++;
+                    continue;
+                }
+                outside[i] = false;
+                outside[objects.Length + i] = false;
+            }
+        }
+
+        private bool IsNear(Transform target, float radius, Vector3 left, Vector3 right)
+        {
+            if (!target.gameObject.activeInHierarchy) return false;
+            Vector3 position = target.position;
+            return Mathf.Min(Vector3.Distance(position, left), Vector3.Distance(position, right)) <= radius + NearDistance;
+        }
+
+        private void UpdateHand(int hand, Vector3 finger)
+        {
+            bool free = player.GetPickupInHand(PickupHand(hand)) == null;
+            UpdateHeld(hand, finger, free);
+            for (int i = 0; i < nearPanelCount; i++) CheckPanel(hand, finger, free, nearPanels[i]);
+            for (int i = 0; i < nearObjectCount; i++) CheckObject(hand, finger, free, nearObjects[i]);
         }
 
         private Vector3 Fingertip(bool left)
@@ -121,25 +177,23 @@ namespace Emychess.Misc
             else heldSlider[hand] = None;
         }
 
-        private void CheckPanels(int hand, Vector3 finger, bool free)
+        private void CheckPanel(int hand, Vector3 finger, bool free, int i)
         {
-            for (int i = 0; i < panels.Length; i++)
+            int entry = hand * panels.Length + i;
+            RectTransform panel = panels[i];
+            if (!panel.gameObject.activeInHierarchy)
             {
-                int entry = hand * panels.Length + i;
-                if (!panels[i].gameObject.activeInHierarchy)
-                {
-                    inFront[entry] = false;
-                    continue;
-                }
-
-                float depth = Depth(panels[i], finger);
-                if (depth < -releaseDistance) inFront[entry] = true;
-                if (depth < -pressDistance || !inFront[entry]) continue;
-
-                // The finger has just passed through the surface.
                 inFront[entry] = false;
-                if (free && IsOn(panels[i], finger, 0f)) Press(hand, finger, panels[i]);
+                return;
             }
+
+            float depth = Depth(panel, finger);
+            if (depth < -releaseDistance) inFront[entry] = true;
+            if (depth < -pressDistance || !inFront[entry]) return;
+
+            // The finger has just passed through the surface.
+            inFront[entry] = false;
+            if (free && IsOn(panel, finger, 0f)) Press(hand, finger, panel);
         }
 
         private void Press(int hand, Vector3 finger, Transform panel)
@@ -162,29 +216,21 @@ namespace Emychess.Misc
             }
         }
 
-        private void CheckObjects(int hand, Vector3 finger, bool free)
+        private void CheckObject(int hand, Vector3 finger, bool free, int i)
         {
-            for (int i = 0; i < objects.Length; i++)
+            int entry = hand * objects.Length + i;
+            bool active = objects[i].gameObject.activeInHierarchy;
+            if (!active || !objectRenderers[i].bounds.Contains(finger))
             {
-                int entry = hand * objects.Length + i;
-                if (!objects[i].gameObject.activeInHierarchy)
-                {
-                    outside[entry] = false;
-                    continue;
-                }
-
-                if (!objectRenderers[i].bounds.Contains(finger))
-                {
-                    outside[entry] = true;
-                    continue;
-                }
-                if (!outside[entry]) continue;
-
-                outside[entry] = false;
-                if (!free || objects[i].DisableInteractive) continue;
-                Pulse(hand);
-                objects[i].SendCustomEvent("_interact");
+                outside[entry] = active;
+                return;
             }
+            if (!outside[entry]) return;
+
+            outside[entry] = false;
+            if (!free || objects[i].DisableInteractive) return;
+            Pulse(hand);
+            objects[i].SendCustomEvent("_interact");
         }
 
         private RectTransform ButtonArea(int i) { return buttons[i].GetComponent<RectTransform>(); }

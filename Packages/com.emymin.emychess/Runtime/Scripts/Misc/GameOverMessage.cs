@@ -1,20 +1,29 @@
-
 using UdonSharp;
 using UnityEngine;
 using UnityEngine.UI;
 using VRC.SDKBase;
-using VRC.Udon;
 
 namespace Emychess.Misc
 {
     /// <summary>
-    /// Behaviour that shows or hides the game over message above the board
+    /// The result of the game, and the sign above the clock that shows it to everyone
     /// </summary>
     [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
     public class GameOverMessage : UdonSharpBehaviour
     {
+        public const int NotOver = 0;
+        public const int Checkmate = 1;
+        public const int Stalemate = 2;
+        public const int TimeOver = 3;
+        public const int Resignation = 4;
+        public const int DrawAgreed = 5;
+        public const int Repetition = 6;
+        public const int FiftyMoves = 7;
+        public const int InsufficientMaterial = 8;
+
+        /// <summary>One of the results above</summary>
         [UdonSynced][HideInInspector]
-        public byte gameOverState; //0: not over, 1 checkmate, 2 stalemate, 3 time over, 4 resignation, 5 draw agreement, 6 repetition, 7 50-move rule, 8 insufficient material
+        public byte gameOverState;
         [UdonSynced][HideInInspector]
         public bool winningSide;
         public ChessManager chessManager;
@@ -22,90 +31,73 @@ namespace Emychess.Misc
         public GameObject uiParent;
         public Text statusMessage;
 
+        public void Start()
+        {
+            if (Networking.IsMaster) _Reset();
+            else _Refresh();
+        }
+
         public void _Refresh()
         {
-            bool isGameOver = gameOverState != 0;
-            uiParent.SetActive(isGameOver);
-            if (isGameOver)
+            uiParent.SetActive(gameOverState != NotOver);
+            statusMessage.text = GetMessage();
+        }
+
+        private string GetMessage()
+        {
+            switch (gameOverState)
             {
-                VRCPlayerApi winningPlayer = chessManager == null ? null : chessManager.GetPlayer(winningSide);
-                string winningPlayerName = winningPlayer == null ? (winningSide ? "White" : "Black") : winningPlayer.displayName;
-                string message = "";
-                switch (gameOverState)
-                {
-                    case 1:
-                        message = winningPlayerName + " won by checkmate!";
-                        break;
-                    case 2:
-                        message = "Draw by stalemate";
-                        break;
-                    case 3:
-                        message = winningPlayerName + " won on time!";
-                        break;
-                    case 4:
-                        message = winningPlayerName + " won by resignation!";
-                        break;
-                    case 5:
-                        message = "Draw by agreement";
-                        break;
-                    case 6:
-                        message = "Draw by repetition";
-                        break;
-                    case 7:
-                        message = "Draw by the 50-move rule";
-                        break;
-                    case 8:
-                        message = "Draw by insufficient material";
-                        break;
-                    default:
-                        message = "ERROR, invalid game over state";
-                        break;
-                }
-                statusMessage.text = message;
-                if (chessManager != null && chessManager.board != null) chessManager.board._AllPiecesUngrabbable();
+                case NotOver: return "";
+                case Checkmate: return GetWinnerName() + " won by checkmate!";
+                case Stalemate: return "Draw by stalemate";
+                case TimeOver: return GetWinnerName() + " won on time!";
+                case Resignation: return GetWinnerName() + " won by resignation!";
+                case DrawAgreed: return "Draw by agreement";
+                case Repetition: return "Draw by repetition";
+                case FiftyMoves: return "Draw by the 50-move rule";
+                default: return "Draw by insufficient material";
             }
         }
+
+        private string GetWinnerName()
+        {
+            VRCPlayerApi winner = chessManager.GetPlayer(winningSide);
+            if (winner != null) return winner.displayName;
+            return winningSide ? "White" : "Black";
+        }
+
         public override void OnDeserialization()
         {
             _Refresh();
-            if (chessManager == null) return;
-            if (gameOverState != 0) chessManager.SetFinalResult(gameOverState, winningSide);
+            if (gameOverState != NotOver) chessManager.SetFinalResult(gameOverState, winningSide);
             // The result can arrive after the table state, and the buttons depend on both.
             chessManager._RefreshUI();
         }
 
-        /// <summary>
-        /// Sets a game over message
-        /// </summary>
-        /// <param name="type">1 checkmate, 2 stalemate, 3 time, 4 resignation, 5 agreed draw, 6 repetition, 7 50-move rule, 8 insufficient material</param>
-        /// <param name="winningSide"></param>
-        public void _SetGameOverMessage(int type,bool winningSide)
+        /// <summary>Ends the game with a result. The first one counts, whatever arrives later.</summary>
+        public void _SetGameOverMessage(int result, bool winner)
         {
-            // A result is terminal. Ignore duplicate timeout/drop/network events.
-            if (type == 0 || gameOverState != 0) return;
-            Networking.SetOwner(Networking.LocalPlayer, this.gameObject);
-            gameOverState = (byte)type;
-            this.winningSide = winningSide;
-            if (chessManager != null && chessManager.timer != null) chessManager.timer._StopForGameOver();
-            if (chessManager != null) chessManager.SetFinalResult(gameOverState, winningSide);
-            _Refresh();
-            RequestSerialization();
+            if (gameOverState != NotOver) return;
+            winningSide = winner;
+            chessManager.timer._StopForGameOver();
+            chessManager.SetFinalResult(result, winner);
+            SetState(result);
         }
+
         /// <summary>
         /// Hides the game over message
         /// </summary>
         public void _Reset()
         {
-            Networking.SetOwner(Networking.LocalPlayer, this.gameObject);
-            gameOverState = 0;
+            SetState(NotOver);
+        }
+
+        private void SetState(int result)
+        {
+            Networking.SetOwner(Networking.LocalPlayer, gameObject);
+            gameOverState = (byte)result;
             _Refresh();
             RequestSerialization();
         }
-        public void Start()
-        {
-            if (Networking.IsMaster) { _Reset(); }
-            else { _Refresh(); }
-        }
     }
-
 }
