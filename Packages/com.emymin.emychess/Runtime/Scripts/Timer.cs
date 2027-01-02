@@ -101,9 +101,9 @@ namespace Emychess
             // Whole seconds are enough for the bars, and each change makes Unity redraw the clock.
             float timeLeft = startingTime <= 0f ? 1f : Mathf.Clamp01(Mathf.Ceil(time) / startingTime);
             Text display = white ? displayWhite : displayBlack;
-            bool showsScore = chessManager.ShowsPuzzleScore(white);
-            display.text = showsScore ? chessManager.puzzleScore.ToString() : GetTimeString(time);
-            display.color = showsScore ? brightColor : GetDigitColor(white, time);
+            string puzzleText = chessManager.GetPuzzleClock(white);
+            display.text = puzzleText == "" ? GetTimeText(time) : puzzleText;
+            display.color = puzzleText == "" ? GetDigitColor(white, time) : brightColor;
             // The bars shrink towards each player's own end of the clock.
             if (white) timeLeftWhite.anchorMin = new Vector2(1f - timeLeft, 0f);
             else timeLeftBlack.anchorMax = new Vector2(timeLeft, 1f);
@@ -117,10 +117,15 @@ namespace Emychess
             return highlighted ? brightColor : dimColor;
         }
 
-        /// <summary>Formats a clock as 6:51, 1:05:00 or, below ten seconds, 9.4.</summary>
-        public string GetTimeString(float time)
+        private string GetTimeText(float time)
         {
-            if (timeWhite <= 0f && timeBlack <= 0f) return "--:--"; // no time control
+            bool noTimeControl = timeWhite <= 0f && timeBlack <= 0f;
+            return noTimeControl ? "--:--" : FormatTime(time);
+        }
+
+        /// <summary>Formats a clock as 6:51, 1:05:00 or, below ten seconds, 9.4.</summary>
+        public string FormatTime(float time)
+        {
             int total = (int)time;
             if (time > 0f && total < 10) return total + "." + (int)(time * 10f) % 10;
             string seconds = (total % 60).ToString("D2");

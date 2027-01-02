@@ -6,7 +6,7 @@ using VRC.SDK3.Persistence;
 namespace Emychess.Misc
 {
     /// <summary>
-    /// Puzzle mode: one player solves as many random puzzles of one difficulty as possible before the time is up.
+    /// Puzzle mode: one player solves random puzzles of one difficulty until the time for a puzzle is up.
     /// </summary>
     /// <remarks>
     /// Only the solver's own copy of this does anything. What everybody sees is synced by <see cref="ChessManager"/>.
@@ -16,8 +16,8 @@ namespace Emychess.Misc
     public class PuzzleRush : UdonSharpBehaviour
     {
         public ChessManager chessManager;
-        [Tooltip("Seconds of one run.")]
-        public float duration = 60f;
+        [Tooltip("Seconds for a puzzle. Solving it gives all of them back, a wrong move does not.")]
+        public float duration = 30f;
         [Tooltip("Seconds until the opponent answers or the next puzzle appears.")]
         public float pause = 0.4f;
         /// <summary>

@@ -47,7 +47,7 @@ namespace Emychess
         [UdonSynced][HideInInspector] public bool anarchy;
         /// <summary>Chess 960 is selected: random starting positions, and the king castles by moving onto its rook.</summary>
         [UdonSynced][HideInInspector] public bool chess960;
-        /// <summary>Puzzle mode: one player solves as many puzzles as possible before the time is up, see <see cref="PuzzleRush"/>.</summary>
+        /// <summary>Puzzle mode: one player solves puzzles until the time for one is up, see <see cref="PuzzleRush"/>.</summary>
         [UdonSynced][HideInInspector] public bool puzzles;
         /// <summary>One of the difficulties in <see cref="PuzzleRush"/></summary>
         [UdonSynced][HideInInspector] public int puzzleDifficulty;
@@ -269,7 +269,7 @@ namespace Emychess
             RememberBoardPlace();
             PlaceBoard();
             SetLogText("");
-            if (Networking.IsMaster && syncedFen == "") SetUpBoard(false, false, false);
+            if (Networking.IsMaster && syncedFen == "") SetUpBoard();
             else _RefreshUI();
         }
 
@@ -655,48 +655,45 @@ namespace Emychess
 
         private void RequestGameMode(string ownerEvent)
         {
-            if (!inProgress && isRegistered(Networking.LocalPlayer)) AskOwner(ownerEvent);
+            if (!inProgress && isRegistered(Networking.LocalPlayer)) ChooseForEveryone(ownerEvent);
         }
 
-        /// <summary>
-        /// Selects a mode and sets up its starting position. Chess 960 draws a new
-        /// position each time; choosing another mode again changes nothing.
-        /// </summary>
+        /// <summary>The choice shows at once to the player who makes it. If somebody else owns the table, they repeat it for everybody.</summary>
+        private void ChooseForEveryone(string ownerEvent)
+        {
+            SendCustomEvent(ownerEvent);
+            if (!Networking.IsOwner(gameObject)) AskOwner(ownerEvent);
+        }
+
+        /// <summary>Only remembers the mode. The board and the clock stay as they are until the game starts.</summary>
         private void SelectGameMode(bool freePlacement, bool randomStart, bool puzzleRun)
         {
-            bool unchanged = !randomStart && !chess960 && anarchy == freePlacement && puzzles == puzzleRun;
-            if (Networking.IsOwner(gameObject) && !inProgress && !unchanged) SetUpBoard(freePlacement, randomStart, puzzleRun);
-        }
-
-        private void SetUpBoard(bool freePlacement, bool randomStart, bool puzzleRun)
-        {
+            if (inProgress) return;
             SetMode(freePlacement, randomStart, puzzleRun);
-            ChooseStartRank();
-            // The previous game ends here: its record would treat the new position as a replay.
-            ResetGameRecord();
-            board._ResetBoard();
-            PublishPosition();
+            ShowChoice();
         }
 
         private void SetMode(bool freePlacement, bool randomStart, bool puzzleRun)
         {
             anarchy = freePlacement;
             chess960 = randomStart;
-            if (puzzles == puzzleRun) return;
             puzzles = puzzleRun;
-            puzzleDifficulty = PuzzleRush.Easy;
-            ResetClock();
         }
 
-        /// <summary>Every puzzle run has the same time. In the other modes the players choose one.</summary>
-        private void ResetClock()
+        private void ShowChoice()
         {
-            timer._ResetTimer(puzzles ? puzzleRush.duration : 0f);
+            if (Networking.IsOwner(gameObject)) PublishState();
+            else _RefreshUI();
         }
 
-        private void ChooseStartRank()
+        /// <summary>Puts the pieces on their normal squares before a game.</summary>
+        private void SetUpBoard()
         {
-            startRank = chess960 ? board.currentRules.GetChess960Rank(Random.Range(0, 960)) : Notation.StandardRank;
+            startRank = Notation.StandardRank;
+            // The previous game ends here: its record would treat the new position as a replay.
+            ResetGameRecord();
+            board._ResetBoard();
+            PublishPosition();
         }
 
         /// <summary>Forgets the previous game.</summary>
@@ -756,6 +753,7 @@ namespace Emychess
             }
 
             PrepareGame();
+            startRank = chess960 ? board.currentRules.GetChess960Rank(Random.Range(0, 960)) : Notation.StandardRank;
             board._ResetBoard();
             gameId = anarchy ? 0 : Networking.GetServerTimeInMilliseconds();
             pgnWhiteName = whitePlayer.displayName;
@@ -784,8 +782,7 @@ namespace Emychess
             inProgress = false;
             hasLastMove = false;
             drawOfferSide = 0;
-            ChooseStartRank(); // a rematch in Chess 960 gets a new position
-            ResetClock();
+            timer._ResetTimer(0f);
             gameOverMessage._Reset();
             picker._Hide();
         }
@@ -822,7 +819,9 @@ namespace Emychess
             ClearSeats();
             StopGame();
             timer.incrementSeconds = 0f;
-            SetUpBoard(false, false, false);
+            SetMode(false, false, false);
+            puzzleDifficulty = PuzzleRush.Easy;
+            SetUpBoard();
             foreach (Stool stool in stools) stool._Lower();
         }
 
@@ -874,8 +873,15 @@ namespace Emychess
         /// <summary>The solver's pieces are always on their side of the table, so the board turns when they belong to the other seat.</summary>
         private bool IsBoardTurned() { return puzzles && inProgress && solverSeat != solverPlaysWhite; }
 
-        /// <summary>Whether this half of the clock shows the score, because nobody plays on that side.</summary>
-        public bool ShowsPuzzleScore(bool white) { return puzzles && inProgress && white != solverSeat; }
+        /// <summary>
+        /// What one half of the clock shows in place of the time: before a run the time for a puzzle, and
+        /// then the score where nobody plays. Empty if it shows the time.
+        /// </summary>
+        public string GetPuzzleClock(bool white)
+        {
+            if (!puzzles || (inProgress && white == solverSeat)) return "";
+            return inProgress ? puzzleScore.ToString() : timer.FormatTime(puzzleRush.duration);
+        }
 
         [PublicAPI] public void _SetEasyPuzzles() { RequestDifficulty(nameof(SetEasyPuzzlesOwner)); }
         [PublicAPI] public void _SetMediumPuzzles() { RequestDifficulty(nameof(SetMediumPuzzlesOwner)); }
@@ -888,16 +894,21 @@ namespace Emychess
 
         private void RequestDifficulty(string ownerEvent)
         {
-            if (MayChangeDifficulty() && isRegistered(Networking.LocalPlayer)) AskOwner(ownerEvent);
+            if (MayChangeDifficulty() && isRegistered(Networking.LocalPlayer)) ChooseForEveryone(ownerEvent);
         }
 
         /// <summary>After a run, another difficulty takes its result off the table, and either player can start.</summary>
         private void SelectDifficulty(int difficulty)
         {
-            if (!Networking.IsOwner(gameObject) || !MayChangeDifficulty() || puzzleDifficulty == difficulty) return;
+            if (!MayChangeDifficulty() || puzzleDifficulty == difficulty || (inProgress && !Networking.IsOwner(gameObject))) return;
             puzzleDifficulty = difficulty;
+            if (!inProgress)
+            {
+                ShowChoice();
+                return;
+            }
             StopGame();
-            SetUpBoard(false, false, true);
+            SetUpBoard();
         }
 
         /// <summary>Begins a run for the local player, who owns the table meanwhile, so that no move has to wait for somebody else.</summary>
@@ -910,7 +921,7 @@ namespace Emychess
             solverSeat = GetPlayer(true) == localPlayer;
             puzzleScore = 0;
             puzzleBestScore = puzzleRush.GetBestScore(puzzleDifficulty);
-            ResetClock();
+            timer._ResetTimer(puzzleRush.duration);
             timer._StartCountDown(solverSeat);
             replayClockHistory = GetClocks();
             PlayForEveryone(nameof(PlayGameStartSfx));
@@ -942,10 +953,11 @@ namespace Emychess
             puzzleRush._JudgeMove(move, checkmate);
         }
 
-        /// <summary>A puzzle is over, and everybody hears whether it was solved.</summary>
+        /// <summary>A puzzle is over, and everybody hears whether it was solved. Only a solved one gives the solver the full time again.</summary>
         public void _CountPuzzle(bool solved)
         {
             if (solved) puzzleScore++;
+            if (solved) timer._SetTime(puzzleRush.duration, solverSeat);
             puzzleBestScore = Mathf.Max(puzzleBestScore, puzzleScore);
             PlayForEveryone(solved ? nameof(PlayPromotionSfx) : nameof(PlayInvalidPgnSfx));
         }

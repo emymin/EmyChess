@@ -207,6 +207,12 @@ namespace Emychess.Misc
             return IsNear(VRCPlayerApi.TrackingDataType.LeftHand) || IsNear(VRCPlayerApi.TrackingDataType.RightHand);
         }
 
+        /// <summary>Whether the view sits on the wrist of this hand.</summary>
+        public bool IsWornOn(VRC_Pickup.PickupHand hand)
+        {
+            return worn && (wrist == VRCPlayerApi.TrackingDataType.LeftHand) == (hand == VRC_Pickup.PickupHand.Left);
+        }
+
         private bool IsNear(VRCPlayerApi.TrackingDataType hand)
         {
             return !(worn && hand == wrist) && DistanceTo(hand) <= grabDistance;
