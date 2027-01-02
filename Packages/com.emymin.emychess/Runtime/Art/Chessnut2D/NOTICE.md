@@ -1,9 +1,7 @@
 # Chessnut 2D chess pieces
 
-Source: https://github.com/lichess-org/lila/tree/master/public/piece/chessnut
+Original artwork: Alexis Luengas, Chessnut Pieces  
+License: [Apache License 2.0](https://github.com/LexLuengas/chessnut-pieces/blob/master/LICENSE.txt)  
+Source: [Lichess](https://github.com/lichess-org/lila/tree/master/public/piece/chessnut)
 
-Original artwork: Alexis Luengas / Chessnut Pieces  
-License: Apache License 2.0  
-License reference: https://github.com/LexLuengas/chessnut-pieces/blob/master/LICENSE.txt
-
-The PNG copies in this directory were supplied from the user's local Lichess checkout and are used only by EmyChess's local spectator board.
+The PNG copies in this folder are used only by the 2D view of EmyChess.

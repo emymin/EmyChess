@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 584 298" width="584" height="298" role="img" aria-label="Chess 960: how a position number places the bishops, the queen, the knights, and the rooks with the king, step by step." font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>Chess 960: how a position number places the bishops, the queen, the knights, and the rooks with the king, step by step.</title>
+<rect width="584" height="298" rx="8" fill="#ffffff"/>
+<text x="24" y="32" font-size="15" fill="#191919" text-anchor="start" font-weight="600">Number 518 gives the normal position</text>
+<text x="24" y="70" font-size="14" fill="#191919" text-anchor="start" >Bishops</text>
+<text x="24" y="87" font-size="12" fill="#666666" text-anchor="start" >one per square colour</text>
+<rect x="190" y="52" width="44" height="44" fill="#dedede"/>
+<rect x="236" y="52" width="44" height="44" fill="#f7f7f7"/>
+<rect x="282" y="52" width="44" height="44" fill="#dedede" stroke="#257de0" stroke-width="2"/>
+<text x="304" y="84" font-size="30" fill="#191919" text-anchor="middle" >♗</text>
+<rect x="328" y="52" width="44" height="44" fill="#f7f7f7"/>
+<rect x="374" y="52" width="44" height="44" fill="#dedede"/>
+<rect x="420" y="52" width="44" height="44" fill="#f7f7f7" stroke="#257de0" stroke-width="2"/>
+<text x="442" y="84" font-size="30" fill="#191919" text-anchor="middle" >♗</text>
+<rect x="466" y="52" width="44" height="44" fill="#dedede"/>
+<rect x="512" y="52" width="44" height="44" fill="#f7f7f7"/>
+<text x="24" y="124" font-size="14" fill="#191919" text-anchor="start" >Queen</text>
+<text x="24" y="141" font-size="12" fill="#666666" text-anchor="start" >on one of 6 free files</text>
+<rect x="190" y="106" width="44" height="44" fill="#dedede"/>
+<rect x="236" y="106" width="44" height="44" fill="#f7f7f7"/>
+<rect x="282" y="106" width="44" height="44" fill="#dedede"/>
+<text x="304" y="138" font-size="30" fill="#191919" text-anchor="middle" >♗</text>
+<rect x="328" y="106" width="44" height="44" fill="#f7f7f7" stroke="#257de0" stroke-width="2"/>
+<text x="350" y="138" font-size="30" fill="#191919" text-anchor="middle" >♕</text>
+<rect x="374" y="106" width="44" height="44" fill="#dedede"/>
+<rect x="420" y="106" width="44" height="44" fill="#f7f7f7"/>
+<text x="442" y="138" font-size="30" fill="#191919" text-anchor="middle" >♗</text>
+<rect x="466" y="106" width="44" height="44" fill="#dedede"/>
+<rect x="512" y="106" width="44" height="44" fill="#f7f7f7"/>
+<text x="24" y="178" font-size="14" fill="#191919" text-anchor="start" >Knights</text>
+<text x="24" y="195" font-size="12" fill="#666666" text-anchor="start" >on 2 of 5 free files</text>
+<rect x="190" y="160" width="44" height="44" fill="#dedede"/>
+<rect x="236" y="160" width="44" height="44" fill="#f7f7f7" stroke="#257de0" stroke-width="2"/>
+<text x="258" y="192" font-size="30" fill="#191919" text-anchor="middle" >♘</text>
+<rect x="282" y="160" width="44" height="44" fill="#dedede"/>
+<text x="304" y="192" font-size="30" fill="#191919" text-anchor="middle" >♗</text>
+<rect x="328" y="160" width="44" height="44" fill="#f7f7f7"/>
+<text x="350" y="192" font-size="30" fill="#191919" text-anchor="middle" >♕</text>
+<rect x="374" y="160" width="44" height="44" fill="#dedede"/>
+<rect x="420" y="160" width="44" height="44" fill="#f7f7f7"/>
+<text x="442" y="192" font-size="30" fill="#191919" text-anchor="middle" >♗</text>
+<rect x="466" y="160" width="44" height="44" fill="#dedede" stroke="#257de0" stroke-width="2"/>
+<text x="488" y="192" font-size="30" fill="#191919" text-anchor="middle" >♘</text>
+<rect x="512" y="160" width="44" height="44" fill="#f7f7f7"/>
+<text x="24" y="232" font-size="14" fill="#191919" text-anchor="start" >Rooks and king</text>
+<text x="24" y="249" font-size="12" fill="#666666" text-anchor="start" >king between the rooks</text>
+<rect x="190" y="214" width="44" height="44" fill="#dedede" stroke="#257de0" stroke-width="2"/>
+<text x="212" y="246" font-size="30" fill="#191919" text-anchor="middle" >♖</text>
+<rect x="236" y="214" width="44" height="44" fill="#f7f7f7"/>
+<text x="258" y="246" font-size="30" fill="#191919" text-anchor="middle" >♘</text>
+<rect x="282" y="214" width="44" height="44" fill="#dedede"/>
+<text x="304" y="246" font-size="30" fill="#191919" text-anchor="middle" >♗</text>
+<rect x="328" y="214" width="44" height="44" fill="#f7f7f7"/>
+<text x="350" y="246" font-size="30" fill="#191919" text-anchor="middle" >♕</text>
+<rect x="374" y="214" width="44" height="44" fill="#dedede" stroke="#257de0" stroke-width="2"/>
+<text x="396" y="246" font-size="30" fill="#191919" text-anchor="middle" >♔</text>
+<rect x="420" y="214" width="44" height="44" fill="#f7f7f7"/>
+<text x="442" y="246" font-size="30" fill="#191919" text-anchor="middle" >♗</text>
+<rect x="466" y="214" width="44" height="44" fill="#dedede"/>
+<text x="488" y="246" font-size="30" fill="#191919" text-anchor="middle" >♘</text>
+<rect x="512" y="214" width="44" height="44" fill="#f7f7f7" stroke="#257de0" stroke-width="2"/>
+<text x="534" y="246" font-size="30" fill="#191919" text-anchor="middle" >♖</text>
+<text x="373" y="282" font-size="12" fill="#666666" text-anchor="middle" >Blue frame: placed in this step</text>
+</svg>

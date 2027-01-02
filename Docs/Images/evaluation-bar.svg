@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 312" width="800" height="312" role="img" aria-label="Left: the white share grows in a straight line with the material lead and stops at the limit M. Right: the bar starts and ends its movement slowly." font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>Left: the white share grows in a straight line with the material lead and stops at the limit M. Right: the bar starts and ends its movement slowly.</title>
+<rect width="800" height="312" rx="8" fill="#ffffff"/>
+<text x="28" y="32" font-size="15" fill="#191919" text-anchor="start" font-weight="600">White share of the bar</text>
+<line x1="62" y1="246" x2="362" y2="246" stroke="#c2c2c2" stroke-width="1" />
+<text x="54" y="250" font-size="12" fill="#666666" text-anchor="end" >0</text>
+<line x1="62" y1="151" x2="362" y2="151" stroke="#e7e7e7" stroke-width="1" />
+<text x="54" y="155" font-size="12" fill="#666666" text-anchor="end" >½</text>
+<line x1="62" y1="56" x2="362" y2="56" stroke="#e7e7e7" stroke-width="1" />
+<text x="54" y="60" font-size="12" fill="#666666" text-anchor="end" >1</text>
+<text x="62" y="266" font-size="12" fill="#666666" text-anchor="middle" >-1.5 M</text>
+<text x="112" y="266" font-size="12" fill="#666666" text-anchor="middle" >-M</text>
+<text x="212" y="266" font-size="12" fill="#666666" text-anchor="middle" >0</text>
+<text x="312" y="266" font-size="12" fill="#666666" text-anchor="middle" >M</text>
+<text x="362" y="266" font-size="12" fill="#666666" text-anchor="middle" >1.5 M</text>
+<polyline points="62.0,246.0 67.0,246.0 72.0,246.0 77.0,246.0 82.0,246.0 87.0,246.0 92.0,246.0 97.0,246.0 102.0,246.0 107.0,246.0 112.0,246.0 117.0,241.2 122.0,236.5 127.0,231.8 132.0,227.0 137.0,222.2 142.0,217.5 147.0,212.8 152.0,208.0 157.0,203.2 162.0,198.5 167.0,193.8 172.0,189.0 177.0,184.2 182.0,179.5 187.0,174.8 192.0,170.0 197.0,165.2 202.0,160.5 207.0,155.8 212.0,151.0 217.0,146.2 222.0,141.5 227.0,136.8 232.0,132.0 237.0,127.2 242.0,122.5 247.0,117.8 252.0,113.0 257.0,108.2 262.0,103.5 267.0,98.8 272.0,94.0 277.0,89.2 282.0,84.5 287.0,79.8 292.0,75.0 297.0,70.2 302.0,65.5 307.0,60.7 312.0,56.0 317.0,56.0 322.0,56.0 327.0,56.0 332.0,56.0 337.0,56.0 342.0,56.0 347.0,56.0 352.0,56.0 357.0,56.0 362.0,56.0" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="212" y="288" font-size="12" fill="#666666" text-anchor="middle" >Material lead D of White</text>
+<text x="438" y="32" font-size="15" fill="#191919" text-anchor="start" font-weight="600">How the bar moves there</text>
+<line x1="472" y1="246" x2="772" y2="246" stroke="#c2c2c2" stroke-width="1" />
+<text x="464" y="250" font-size="12" fill="#666666" text-anchor="end" >0</text>
+<line x1="472" y1="151" x2="772" y2="151" stroke="#e7e7e7" stroke-width="1" />
+<text x="464" y="155" font-size="12" fill="#666666" text-anchor="end" >½</text>
+<line x1="472" y1="56" x2="772" y2="56" stroke="#e7e7e7" stroke-width="1" />
+<text x="464" y="60" font-size="12" fill="#666666" text-anchor="end" >1</text>
+<text x="472" y="266" font-size="12" fill="#666666" text-anchor="middle" >0</text>
+<text x="622" y="266" font-size="12" fill="#666666" text-anchor="middle" >½</text>
+<text x="772" y="266" font-size="12" fill="#666666" text-anchor="middle" >1</text>
+<polyline points="472.0,246.0 477.0,245.8 482.0,245.4 487.0,244.6 492.0,243.6 497.0,242.3 502.0,240.7 507.0,238.8 512.0,236.8 517.0,234.5 522.0,231.9 527.0,229.2 532.0,226.2 537.0,223.1 542.0,219.8 547.0,216.3 552.0,212.7 557.0,208.9 562.0,205.0 567.0,200.9 572.0,196.7 577.0,192.5 582.0,188.1 587.0,183.6 592.0,179.1 597.0,174.5 602.0,169.9 607.0,165.2 612.0,160.5 617.0,155.7 622.0,151.0 627.0,146.3 632.0,141.5 637.0,136.8 642.0,132.1 647.0,127.5 652.0,122.9 657.0,118.4 662.0,113.9 667.0,109.5 672.0,105.3 677.0,101.1 682.0,97.0 687.0,93.1 692.0,89.3 697.0,85.7 702.0,82.2 707.0,78.9 712.0,75.8 717.0,72.8 722.0,70.1 727.0,67.5 732.0,65.2 737.0,63.2 742.0,61.3 747.0,59.7 752.0,58.4 757.0,57.4 762.0,56.6 767.0,56.2 772.0,56.0" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="622" y="288" font-size="12" fill="#666666" text-anchor="middle" >Part t of the animation time</text>
+</svg>

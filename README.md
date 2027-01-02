@@ -1,95 +1,462 @@
 # EmyChess
 
-![Preview picture](preview.png?raw=true)
+A complete chess table for VRChat worlds, written in C# with UdonSharp.
 
-A chess prefab for VRChat SDK3 worlds, powered by Udon, written in C# using UdonSharp
+**What it does.** Two players sit down, pick a mode and play. Everybody else in the instance can watch. The table knows the rules, runs the clock, records the game and lets you replay it.
 
-Can also be found on [Booth](https://emymin.booth.pm/items/3126194)
+**How it works.** The table shares one line of text, the position, with every player. Each player's game rebuilds the pieces from that line. The moving pieces themselves are never sent.
 
-Featuring:
-- Fully synced board
-- Standard mode with legal move checking and game over states
-- Chess 960 mode, which draws a new starting position for each game
-- Puzzle mode: you have 30 seconds for a puzzle, and each solved one gives you the full time again. Easy, medium and hard have over 300 each, and every player has a saved high score for each
-- Support for castling, pawn promotion and en passant
-- Synced clock with time and increment buttons, a separate time for each player if wanted, and bars that show the time left
-- Name plates, draw offers, resign, rematch and PGN import/export around the board
-- Replay of a finished or running game, in which both players can try out other moves
-- Evaluation bar and captured pieces
-- 2D view of the board without a frame, which can be moved, resized and worn on the wrist
-- Match history board for the wall, shared by any number of chess tables, with a PGN for each match
-- Puzzle score board for the wall, with the saved high scores of everybody in the instance
-- Free placement mode without move checking, where pieces can be added and removed. It starts from the normal position, and spare pieces of every type stand in the graveyards
+**What to keep an eye on**
+- Add the package to your own world project. This repository is not meant to be opened as a Unity project.
+- Use a current VRChat Worlds SDK. Board size and high scores need its saved player data.
+- Scale the prefab by the same number on all three axes, or the pieces look distorted in the hand.
+- The table has no legs. Put your own table or stand under it.
+- The prefab follows VRChat's rules for standalone headsets, but nobody has tested it on one yet.
+- The match list lives as long as the instance. Only board size and high scores are saved for the next visit.
+
+**Contents:** [Features](#features) · [Structure](#structure) · [Architecture](#architecture) · [The math behind it](#the-math-behind-it) · [Compatibility](#compatibility) · [Configuration](#configuration) · [Installation](#installation) · [How to play](#how-to-play) · [Troubleshooting](#troubleshooting) · [Contributing](#contributing) · [License](#license)
+
+## Features
+
+![The chess table during a game](Docs/Images/overview.jpg)
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="Docs/Images/game-modes.jpg" alt="Mode buttons above the board"><br><b>Four modes:</b> Standard, Chess 960, Free Placement and Puzzles in three difficulties</td>
+<td width="33%" valign="top"><img src="Docs/Images/legal-moves.jpg" alt="Dots on the squares a queen can reach"><br><b>Legal moves:</b> dots show where a piece can go, yellow squares show the last move</td>
+<td width="33%" valign="top"><img src="Docs/Images/promotion.jpg" alt="Four pieces above a pawn on the last rank"><br><b>Promotion:</b> choose the real piece above the pawn</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><img src="Docs/Images/clock.jpg" alt="Chess clock with a different time for each player"><br><b>Clock:</b> time, increment and a separate time for each player</td>
+<td width="33%" valign="top"><img src="Docs/Images/puzzle.jpg" alt="A puzzle seen from the black side"><br><b>Puzzles:</b> solve as many as you can before the time runs out</td>
+<td width="33%" valign="top"><img src="Docs/Images/free-placement.jpg" alt="Spare pieces beside the board"><br><b>Free Placement:</b> no rules, with spare pieces at the side</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><img src="Docs/Images/replay.jpg" alt="Replay bar above the board"><br><b>Replay:</b> step through a game and try out other moves</td>
+<td width="33%" valign="top"><img src="Docs/Images/2d-view.jpg" alt="A flat board floating beside the table"><br><b>2D view:</b> move it, resize it or wear it on the wrist</td>
+<td width="33%" valign="top"><img src="Docs/Images/away-sign.jpg" alt="A sign that says who is away"><br><b>Away players:</b> a stuck table can be freed by anyone</td>
+</tr>
+</table>
+
+<img src="Docs/Images/wall-boards.jpg" alt="Match history and puzzle score boards" width="520">
+
+**Wall boards:** match history with PGN export, and puzzle scores.
+
+The pictures are rendered from the prefab outside of Unity. Light and colours depend on your world.
+
+## Structure
+
+```text
+Packages/com.emymin.emychess/
+├── Runtime/
+│   ├── EmyChess+table.prefab     the table (the file name also has a version)
+│   ├── MatchHistory.prefab       wall board: finished games of all tables
+│   ├── PuzzleScores.prefab       wall board: high scores of the players present
+│   ├── ExampleScene.unity        one table with both wall boards
+│   ├── Scripts/
+│   │   ├── ChessManager.cs       seats, modes, turns, record and syncing
+│   │   ├── Board.cs, Piece.cs    the pieces and the marks on the squares
+│   │   ├── Notation.cs           reads and writes FEN and PGN
+│   │   ├── Timer.cs              the clock
+│   │   ├── Gamerules/            legal moves, check, Chess 960
+│   │   ├── Interactions/         square clicks, promotion, spare pieces
+│   │   └── Misc/                 puzzles, 2D view, VR buttons, stools, wall boards
+│   ├── Prefabs/                  one prefab per type of piece
+│   └── Art, Audio, Materials, Models
+└── Editor/                       board inspector and benchmark
+```
+
+## Architecture
+
+`ChessManager` is the centre. Input goes in, it asks `Board` and `DefaultRules` whether a move is legal, and sends the result to everybody.
+
+```mermaid
+flowchart LR
+    subgraph Input
+        Hand[TouchButtons<br/>VR hands]
+        Square[LegalMoveTarget<br/>square clicks]
+        Grab[Piece<br/>grab or click]
+    end
+    subgraph Table
+        Manager[ChessManager]
+        Board[Board]
+        Rules[DefaultRules]
+        Notation[Notation]
+        Clock[Timer]
+        Puzzle[PuzzleRush]
+    end
+    subgraph Display
+        View[BoardView2D]
+        History[MatchHistory]
+        Scores[PuzzleScores]
+    end
+    Saved[(Saved player data)]
+    Hand --> Manager
+    Square --> Board
+    Grab --> Board
+    Board <--> Manager
+    Board --> Rules
+    Manager --> Notation
+    Manager <--> Clock
+    Manager <--> Puzzle
+    Manager --> View
+    Manager --> History
+    Manager --> Saved
+    Puzzle --> Saved
+    Saved --> Scores
+```
+
+**One move, from hand to everybody**
+
+```mermaid
+sequenceDiagram
+    actor Player
+    participant Board
+    participant Rules as DefaultRules
+    participant Manager as ChessManager
+    participant Others as Other players
+    Player->>Board: drops a piece or clicks a square
+    Board->>Rules: is this move legal?
+    Rules-->>Board: yes
+    Board->>Manager: move made
+    Manager->>Manager: record it, switch the clock, look for the end of the game
+    Manager->>Others: position as FEN
+    Others->>Others: rebuild the pieces from it
+```
+
+**What is shared, and how**
+
+| Data | Owner | Sent |
+|---|---|---|
+| Position, seats, mode, record of the game | whoever acted last | once per change |
+| Clock | one player's game | continuously, smoothed on the way |
+| Match history | one player's game | when a game ends |
+| Board size, high scores | each player | saved by VRChat for this world |
+| 2D view, stools | nobody | never, they exist only for you |
+
+**Life of a game**
+
+```mermaid
+stateDiagram-v2
+    [*] --> Setup
+    Setup --> Playing: Start
+    Playing --> Paused: a player disconnects
+    Paused --> Playing: they sit down again
+    Playing --> Over: mate, draw, resignation or time
+    Over --> Replay: step through the game
+    Replay --> Over: back to the last move
+    Over --> Playing: Rematch
+    Playing --> Setup: Reset
+    Paused --> Setup: Reset
+    Over --> Setup: Reset
+```
+
+## The math behind it
+
+### Squares
+
+With file $`x`$ and rank $`y`$ counted from 0, every square is one number. A step of $`(\Delta x, \Delta y)`$ is then a single addition.
+
+```math
+i = 8x + y \qquad\qquad i' = i + 8\,\Delta x + \Delta y
+```
+
+A square is light when $`x + y`$ is odd.
+
+![Square numbers, and the lines along which an attack on the king is searched](Docs/Images/squares-and-attacks.svg)
+
+### Check and legal moves
+
+To see whether a square is attacked, the rules look outwards from it. Only the first piece on each of the eight lines and the eight knight squares can matter.
+
+With $`M(p)`$ for everything a piece can do by its way of moving, $`B_m`$ for the board after move $`m`$ and $`k_m`$ for the square of the own king on it, the legal moves are
+
+```math
+L(p) = \{\, m \in M(p) \;:\; k_m \text{ is not attacked on } B_m \,\}
+```
+
+Castling has one more condition: no square the king starts on, crosses or lands on may be attacked.
+
+Checkmate is check with $`L(p)`$ empty for every own piece. Stalemate is the same without check.
+
+### Draws
+
+With $`h`$ half moves since the last capture or pawn move, a game is drawn without a claim when one of these holds:
+
+```math
+h \ge 100 \qquad \text{or} \qquad \#\{\text{same position}\} \ge 3
+```
+
+Two positions are the same if pieces, side to move, castling rights and en passant square match. Stalemate and positions in which neither side can ever give mate are draws too. A player who runs out of time draws if the opponent could never give mate.
+
+### Chess 960
+
+There are 4 squares for each bishop, 6 for the queen and 10 pairs for the knights. The king goes between the rooks.
+
+```math
+4 \cdot 4 \cdot 6 \cdot \binom{5}{2} = 960
+```
+
+A random number $`N`$ from 0 to 959 is taken apart again by division with remainder:
+
+```math
+\begin{aligned}
+\text{light bishop} &= 2\,(N \bmod 4) + 1, & N_1 &= \lfloor N / 4 \rfloor \\
+\text{dark bishop} &= 2\,(N_1 \bmod 4), & N_2 &= \lfloor N_1 / 4 \rfloor \\
+\text{queen} &= N_2 \bmod 6, & N_3 &= \lfloor N_2 / 6 \rfloor
+\end{aligned}
+```
+
+The bishops get a file, the queen the free file with that number. $`N_3`$ picks one of the 10 pairs of free files for the knights.
+
+![Placing the pieces for position number 518, which is the normal one](Docs/Images/chess960.svg)
+
+### Evaluation bar
+
+The bar compares material. It is no engine and does not look ahead. With $`W_p`$ and $`B_p`$ pieces of each type and the usual values $`v_p`$ (1, 3, 3, 5, 9), White's lead $`D`$ and share $`w`$ of the bar are
+
+```math
+D = \sum_{p} v_p\,(W_p - B_p) \qquad\qquad w = \min\left(1,\ \max\left(0,\ \frac{1}{2} + \frac{D}{2M}\right)\right)
+```
+
+where $`M`$ is the setting `Eval Bar Max Range`. The bar moves there along $`s(t) = 3t^2 - 2t^3`$.
+
+![White's share against material lead, and the movement of the bar](Docs/Images/evaluation-bar.svg)
+
+### Clock
+
+In every step $`\Delta t`$ only the side to move loses time. After its move it gains the increment $`I`$. The coloured bar shows the time left as a part of the starting time $`T_0`$.
+
+```math
+T \leftarrow \max(0,\ T - \Delta t) \qquad\quad T \leftarrow T + I \qquad\quad \text{bar} = \min\left(1,\ \frac{\lceil T \rceil}{T_0}\right)
+```
+
+### Puzzles
+
+The list has $`n`$ puzzles sorted by rating. Difficulty $`d \in \{0, 1, 2\}`$ owns one third of it:
+
+```math
+\left[\ \left\lfloor \frac{n\,d}{3} \right\rfloor,\ \left\lfloor \frac{n\,(d+1)}{3} \right\rfloor\ \right)
+```
+
+Puzzles are drawn like cards: a random one of those left swaps places with the next one in line. None comes back before you have seen all of that difficulty. The score board sorts by the sum of the three high scores, and the player who joined first wins a tie.
+
+### Hands and buttons in VR
+
+The hand counts as a point half a hand length in front of the knuckles. With $`b_x, b_y`$ for how far that point is beside the button and $`z`$ for how far in front of it,
+
+```math
+d = \sqrt{(2 b_x)^2 + (2 b_y)^2 + z^2}
+```
+
+The button with the smallest $`d`$ reacts if $`d \le`$ `Reach`. The factor 2 makes the button straight ahead win over its neighbour.
+
+![Side view of the space in which a hand reacts to a button](Docs/Images/hand-reach.svg)
+
+## Compatibility
+
+### Platforms
+
+| System | Play | Build a world with it |
+|---|---|---|
+| Windows | Yes, desktop and VR | Yes, the platform VRChat supports |
+| Linux | With Proton in Steam | With ALCOM and Unity for Linux. VRChat does not officially support its SDK there |
+| macOS | No VRChat client | With ALCOM and Unity for macOS. VRChat does not officially support its SDK there |
+| Android and standalone headsets | Should work, not tested yet | Add the Android module to Unity on one of the systems above |
+| iOS | Not tested | Add the iOS module to Unity |
+
+VRChat lists what its client needs under [System Requirements](https://help.vrchat.com/hc/en-us/articles/1500002378722).
+
+Players on different platforms share the same game. Upload the world once for each platform, with the same blueprint ID.
+
+### Input
+
+Three kinds of input lead to the same actions, so a desktop player and a VR player can share a table.
+
+| | Pieces | Buttons and sliders | Text fields, `Stool` sliders, match history |
+|---|---|---|---|
+| Desktop | click the piece, then a square | mouse | mouse |
+| VR | grab and drop | hand near the button, then trigger | laser pointer |
+
+### Game files
+
+| Format | Reads | Writes |
+|---|---|---|
+| PGN | games from Lichess, Chess.com, ChessBase, FICS and similar programs. Comments and variations are skipped | names, result, date, time control, and the clock times at the table |
+| FEN | the starting position of a Chess 960 game | the starting position of a Chess 960 game |
+
+Not accepted: custom starting positions, other variants and null moves. Of several games in one text, the first is loaded.
+
+## Configuration
+
+Select the object in the prefab and change the field in the Inspector. Nothing has to be set for a normal table.
+
+| Object | Field | Changes |
+|---|---|---|
+| `ChessManager` | `Hold Duration` | how long `Resign`, `Offer draw` and `Reset` are held |
+| | `Minimum Board Scale`, `Maximum Board Scale` | limits of the board size slider |
+| | `Eval Bar Max Range` | material lead that fills the evaluation bar |
+| `AfkWarning` | `After Seconds` | time until an away or disconnected player can be removed by anyone |
+| | `Table Radius` | how near the table a player's clicks count |
+| `PuzzleRush` | `Duration` | time for one puzzle |
+| | `Pause` | wait before the opponent answers |
+| `BoardView2D` | `Minimum Size`, `Maximum Size`, `Size Step` | size of the 2D view |
+| | `Grab Distance`, `Wrist Distance` | how near a VR hand has to be to grab or wear it |
+| `TouchButtons` | `Reach`, `Hold Reach`, `Maximum Depth` | distances for VR hands |
+| `WhiteStool`, `BlackStool` | `Floor Layers` | layers that count as floor |
+| | `Speed` | how fast a stool rises |
+| `StoolSlider` | `Max Value` | highest stool, in centimetres |
+| `MatchHistory` | `Tables` | the `ChessManager` of every table to list |
+| `Board` | numbers beside the pieces, then `Generate pieces` | how many pieces of each type exist, for promotion and Free Placement. Open the prefab first |
+
+**Your own puzzles.** They are the text `puzzles` of `PuzzleRush`, one puzzle per line, with the first four columns of the [Lichess puzzle database](https://database.lichess.org/#puzzles): id, position, moves, rating. Keep them sorted by rating. The Inspector hides the text because of its length, so set it with an editor script. Nothing is downloaded while playing.
+
+**Your own buttons.** The sides of a button are a child called `Sides`. Scale it after you resize the button. `TouchButtons` lists every button that VR hands can use.
+
+## Installation
+
+### 1. Get the tools
+
+**Windows**
+1. Install the [VRChat Creator Companion](https://vcc.docs.vrchat.com/). It helps you install Unity Hub and the right Unity version.
+2. Create a new World project in it.
+
+**Linux**
+1. Install Unity Hub and sign in, so that Unity has a license. Add the [Unity version VRChat uses](https://creators.vrchat.com/sdk/upgrade/current-unity-version/).
+2. Install [ALCOM](https://vrc-get.anatawa12.com/alcom/), an open source replacement for the Creator Companion.
+3. Create a new World project in it.
+4. To play, install VRChat from Steam and let Steam run it with Proton.
+
+**macOS**
+1. Install Unity Hub and sign in, so that Unity has a license. Add the [Unity version VRChat uses](https://creators.vrchat.com/sdk/upgrade/current-unity-version/).
+2. Install [ALCOM](https://vrc-get.anatawa12.com/alcom/) and create a new World project in it.
+3. VRChat has no client for macOS. Test in Unity, then on a Windows PC or an Android device.
+
+**For Android and iOS**, add the matching build module to that Unity version in Unity Hub.
+
+### 2. Add the package
+
+Download or clone this repository. Close Unity and copy the folder `Packages/com.emymin.emychess` into the `Packages` folder of your project.
+
+Windows, PowerShell:
+```powershell
+Copy-Item -Recurse EmyChess\Packages\com.emymin.emychess C:\path\to\MyWorld\Packages\
+```
+
+Linux and macOS:
+```sh
+cp -R EmyChess/Packages/com.emymin.emychess /path/to/MyWorld/Packages/
+```
+
+Open the project and wait until the scripts are compiled.
+
+To update, close Unity, delete the old folder and copy the new one. Your settings in the scene stay.
+
+### 3. Place the table
+
+1. Open `Packages/EmyChess/Runtime` in the Project window and drag `EmyChess+table` into the scene.
+2. Move it to where you want it. To change its size, give `Scale` the same number on all three axes.
+3. Leave the floor in front of both seats free, because the stools rise there. The floor needs a collider on the `Default` or `Environment` layer.
+4. Put your own table or stand under it. If it pokes through the top, hide `TableUI/TableTop`.
+
+`ExampleScene` in the same folder shows the finished setup.
+
+### 4. Add the wall boards
+
+Both are optional.
+
+- **Match history:** drag `MatchHistory` into the scene. Add one entry per table to its `Tables` list and drag the `ChessManager` of that table into it.
+- **Puzzle scores:** drag `PuzzleScores` into the scene. There is nothing to connect.
+
+### 5. Test and upload
+
+1. Press Play in Unity for a quick look. VRChat's ClientSim stands in for the game.
+2. Open `VRChat SDK > Show Control Panel > Builder` and use `Build & Test` with two clients to try a game.
+3. Upload the world. For Android, switch the platform there and upload again.
+
+On Linux, `Build & Test` may not find the game. Upload the world as private and join it instead. On macOS, join the private world from another device.
+
+For standalone headsets, bake the lights of your world and keep an eye on the number of tables. VRChat explains the limits in its [optimization guide](https://creators.vrchat.com/platforms/android/quest-content-optimization/).
 
 ## How to play
-- In VR, grab a piece and drop it on a square. On desktop, click the piece, then click one of the marked squares. Yellow squares show the last move and the piece you picked up, dots show where it can go, and dark corners show what it can take
-- In VR, hold an empty hand close to a button, up to 10 cm in front of it, and pull the trigger. You do not have to touch or aim at it: the button that will react gets an outline. Sliders follow your hand while you hold the trigger. The laser pointer works on the text fields, the `Stool` sliders and the match history board. On desktop, click with the mouse
-- Sit down with `Play White` or `Play Black`, then pick a mode on the strip across the board. This only selects it: the board, the clock and the pieces are set up when one of you presses `Start`, and the strip disappears
-- `-` and `+` set the time for both players, `<` and `>` set the increment. Press `Split` once to change only White's time, again for only Black's, and a third time to give both the same time
-- When a pawn reaches the last rank, the four pieces it can become appear above it. Click one of them, or in VR hold your hand next to it and pull the trigger
-- After a game, the replay bar appears above the middle of the board. Both players can go through the game with it, and move the pieces of either colour from any position to try out other moves. Turns and legal moves still count. `Undo` takes these moves back one by one until the game itself is on the board again, and every other button of the bar, except the PGN page, leads back to it at once. Nothing of this changes the game, its PGN or the match history
-- `Menu`, then `Replay / PGN`, opens the replay and the PGN page above it, which loads a PGN. Loading works only while no game is being played; export always works. Games from Lichess, Chess.com, ChessBase, FICS and other programs can be pasted as they are, with comments and variations, which are skipped. Of several games only the first is loaded. Games that start from a custom position, other variants and null moves are refused
-- Hold `Resign`, `Offer draw` or `Reset` for two seconds until the button is full. `Reset` is the red arrow at the end of the table, behind the clock. It empties the whole table: both seats, the game, the mode and the clock. It is also how you leave. After a game, `Rematch` plays again with the same players and time
-- `2D View` opens a flat board next to the table, for you only. Grab it to move it, `-` and `+` change its size, `Flip` turns the board round. In VR, put your hand on it to grab it, not further than 5 cm away. Hold it against your other wrist and let go to wear it; grab it again to take it off. Closing it resets its place, size and side
-- Too short to see the board? The `Stool` slider at the corner on your left raises a stool in front of your seat, up to 50 cm. It is invisible and only for you: other players have their own, and cannot stand on yours or bump into it. `Reset` lowers the stools of all players
-- Free Placement starts from the normal position. One spare piece of each type stands in the graveyard of its colour. Grab one in VR, or click it and then a square on desktop. To remove a piece in VR, drop it in a graveyard or anywhere off the board. `Reset board` puts all pieces back to the normal position. The set has 20 pawns, 16 queens and 8 of every other type, shared by both colours; a spare piece disappears while none of its type is left. The clock is hidden in this mode, and captured pieces are not listed
-- For puzzles, sit down, pick `Puzzles`, choose `Easy`, `Medium` or `Hard` in the middle of the table and press `Start`. You have 30 seconds for each puzzle, and one seated player is enough. The opponent makes a move, then you find the best answer, one to three moves long. The puzzles come in random order, and none comes back until you have seen all of its difficulty. A solved puzzle gives one point and the full 30 seconds again. A wrong move brings the next puzzle while the clock runs on. The run ends when the time is up. The board turns so that your pieces are always on your side, with its letters and numbers, and the 2D view turns with it. Everybody at the table can watch, and `Try again` starts a new run for the player who presses it, and you can choose another difficulty in the middle first. Each difficulty has its own high score, which is saved for your next visit to the same world. Runs are not listed on the match history board, and a run ends if the player leaves
-- If a player disconnects or leaves the instance during a game, the game and the clock stop and both seats are kept. They can come back to the same instance and press `Play White` or `Play Black` to continue where they left off. A move they had not finished, such as a promotion without a chosen piece, has to be played again. Their opponent can hold `Reset` at any time, and after three minutes everybody can. A game that is reset has no result and is not listed on the match history board
-- If a player is still in the instance but away, or their headset sleeps, their clock keeps running and they lose on time
-- If the player to move does not click or grab anything for three minutes, a sign above the board says who is AFK, and from then on anyone can hold `Reset` to free the table. One click or grab at the table by that player takes the sign away. Before and after a game it counts for both players. Change `After Seconds` on `AfkWarning` for another time, also for players who disconnect
-- In Chess 960, castle by moving the king onto your own rook. The starting position is drawn when you press `Start`, and again for each `Rematch`
 
-## Setup
-### Requirements
-This board was made with Unity 2022.3.22f1 and VRChat Worlds SDK 3.10.4, which includes UdonSharp. Create the project with the [VRChat Creator Companion](https://vcc.docs.vrchat.com/) or [ALCOM](https://vrc-get.anatawa12.com/alcom/).
+### Start
+1. Press `Play White` or `Play Black`.
+2. Pick a mode. It is only selected, nothing changes yet.
+3. Set the clock: `-` and `+` change the time, `<` and `>` the increment. `Split` switches between White's time, Black's time and both.
+4. Press `Start`.
 
-### Installation
-1. Copy `Packages/com.emymin.emychess` into the `Packages` folder of your project
-2. Let the scripts compile
-3. Drag `EmyChess+table-v2.5.3` from Packages/EmyChess/Runtime into the scene
-4. Position and scale as desired, but give `Scale` the same number on all three axes. Otherwise the pieces look distorted when a hand turns them. With the prefab at the height used in `ExampleScene` (Y = 0.911), the table top is 43 cm above the floor. To make the table higher or lower, change that Y value
-5. Keep the floor in front of both seats free, 1.2 m from the middle of the table. The stools rise there. They find the floor by themselves if it is on the Default or Environment layer. For another layer, change `Floor Layers` on `WhiteStool` and `BlackStool`. `Max Value` of a `StoolSlider` is the highest a stool goes, in centimetres
+### Move
+- **Desktop:** click a piece, then a marked square.
+- **VR:** grab a piece and drop it on a square.
+- **Castling:** move the king two squares. In Chess 960, move it onto your own rook.
+- **Promotion:** choose one of the pieces that appear above the pawn.
+- **Buttons in VR:** hold an empty hand in front of a button until it gets an outline, then pull the trigger.
 
-### Match history board
-1. Drag `MatchHistory` from the same folder into the scene and put it on a wall
-2. In its `Tables` list, add one entry per chess table and drag the `ChessManager` of that table into it
+### Finish or leave
+- Hold `Resign`, `Offer draw` or `Reset` until the button is full.
+- `Reset` is the red arrow. It empties the seats, the game and the clock, and it is how you leave the table.
+- `Rematch` starts again with the same players and time.
+- `Menu` has `Undo move`, which either player can use during a game, and the board size.
 
-It lists the last 15 finished games of all those tables for everybody, with the newest on top. `Export` next to a match shows its PGN, and `Export all` shows all of them as one text. Worlds cannot write to the clipboard, so click the text, then press Ctrl+A and Ctrl+C to copy it. The board works with the laser pointer. Imported games and Free Placement are not listed, and the list starts empty in every new instance. `ExampleScene` shows one table with both wall boards.
+### If somebody is gone
+- **Disconnected:** the game and the clock stop. The player can rejoin the same instance and press their `Play` button to go on. The opponent can hold `Reset` at any time.
+- **Away:** the clock keeps running. After a while a sign says who is missing, and anyone can hold `Reset`. One click or grab by that player takes the sign away.
+- A game that is reset has no result and is not listed.
 
-Each game carries the names, result, date, time control, and for Chess 960 the starting position. For a website that reads one game at a time, use `Export` next to that match. The `Replay / PGN` page of a table exports only its own game and adds the clock times.
+### Replay and PGN
+- The bar above the board steps through the game. Move any piece to try something else. `Undo` leads back to the real game, which never changes.
+- `Export / Import PGN` shows the game as text and loads another one. Loading works only while nobody is playing.
+- On the match history board, `Export` shows one game and `Export all` shows every game.
+- Worlds cannot use the clipboard. Click the text, press Ctrl+A, then Ctrl+C.
 
-### Puzzle score board
-Drag `PuzzleScores` from the same folder into the scene and put it on a wall. There is nothing to connect: it reads the high scores that VRChat saves for each player, which are the same at every table of the world.
+### Puzzles
+1. Sit down, pick `Puzzles` and a difficulty, and press `Start`. One player is enough.
+2. The opponent moves first, then you find the best answer.
+3. A solved puzzle gives a point and the full time again. A wrong move brings the next puzzle while the clock runs on.
 
-It lists the 15 best players who are in the instance right now, each with their high scores for `Easy`, `Medium` and `Hard`. The order is by the total of the three. A new high score appears after a moment, while the run is still going. Players without a score are not listed, and whoever leaves disappears until they come back. A list of everybody who ever visited would need a server outside of VRChat.
+The board turns so that you always play from your side. Your best score for each difficulty is saved.
 
-### Standalone Quest
-The prefab follows VRChat's rules for Quest worlds, but has not been tested on a headset yet. When you build a world with it:
-- One table has about 45,000 triangles. VRChat [recommends](https://creators.vrchat.com/platforms/android/quest-content-optimization/) about 250,000 for a whole Quest world, so plan the number of tables with that in mind
-- Bake the lights of your world. `ExampleScene` has one realtime light with soft shadows, which is only meant for a quick look
+### Free Placement
+- Take spare pieces from the side of the board. In VR, drop a piece off the board to remove it.
+- `Reset board` brings back the normal position.
 
-### Benchmark
-Press Play in the Unity editor with a chess table in the scene that nobody uses, then choose `EmyChess > Benchmark` in the menu. It plays through an import, a capture, undo, replay and export, and writes how long each takes to the Console, next to the average of the last run. The table is empty again afterwards. Compare times from the same computer only.
+### 2D view and stool
+- `2D View` opens a flat board for you alone. `-` and `+` resize it and `Flip` turns it.
+- In VR, hold it to your other wrist and let go to wear it.
+- The `Stool` slider raises an invisible step in front of your seat.
 
-### For developers
-The table syncs one position, as a FEN in `ChessManager.syncedFen`. Every player's game sets up its own pieces from it, so pieces, squares and the promotion tray are never synced themselves. `Notation` reads and writes FEN and PGN, `DefaultRules` knows the legal moves, and `Board` shows the pieces and handles clicks. To change the number of spare pieces, open the prefab, select `Board` and press `Generate pieces`.
+## Troubleshooting
 
-The puzzles are a text in the `PuzzleRush` object of the prefab, one per line, as explained in `PuzzleRush.cs`. `PuzzleRecords` loads and saves the high scores. Nothing is downloaded while playing. They are sorted from easy to hard by their Lichess rating, and each difficulty is a third of the list: easy goes up to 1100, medium to 1600 and hard to 2100. Select the object to change the `Duration`, the seconds for one puzzle.
-
-A button is a flat canvas image with solid sides from `Buttons.fbx`, which has one mesh per button size. After resizing a button, scale its `Sides` child to fit, which is also what gets the outline in VR. `TouchButtons` lists every button that a hand can use and has the distances, such as `Reach`.
-
-### Known issue
-The legs of the table are not in this repository, so the table top floats until you put your own table under it. If your table sticks through it, move or hide `TableUI/TableTop`.
+| Problem | Try this |
+|---|---|
+| Buttons do nothing, scripts look empty | Look for red errors in the Unity Console and update the Worlds SDK. Then select a UdonSharp `.asset` file in `Runtime/Scripts` and press `Compile All UdonSharp Programs` |
+| Pieces look bent when you turn them | Give `Scale` the same number on all three axes, also on the parents of the table |
+| A stool does not rise or stands at the wrong height | Give the floor a collider and add its layer to `Floor Layers` |
+| The match history stays empty | Fill its `Tables` list. Free Placement, puzzles, loaded games and games that were reset are not listed |
+| A player is missing on the score board | Only players who are in the instance and have a score are listed |
+| A button ignores your hand in VR | Use an empty hand and come closer until the outline appears |
+| A PGN is refused | End the game first, and check the limits under [Game files](#game-files) |
 
 ## Contributing
-This prefab is currently in beta, pull requests are appreciated! Refer to the task list for planned features, as well as known issues
+
+Pull requests are welcome.
+
+- Open the package in a world project as described above, not this repository.
+- UdonSharp rewrites `.asset` files when it compiles. Commit them from one computer only, or they change back and forth.
+- After changing a script, press Play and choose `EmyChess > Benchmark`. It times the main actions and compares them with your last run.
+- To release, raise `version` in `package.json` and run the `Build Release` workflow on GitHub.
 
 ## License
-All code in this repository is licensed under the GNU Public License v3.0, as stated in the [license file](LICENSE)
 
-All other assets are licensed under Creative Commons Attribution-ShareAlike 4.0 as stated in the [other license file](LICENSE-CC-BY-SA), with the exception of:
-- [Move sound](Packages/com.emymin.emychess/Runtime/Audio/Move.ogg) and [capture sound](Packages/com.emymin.emychess/Runtime/Audio/Capture.ogg) licensed under CC0 [here](https://freesound.org/people/simone_ds/sounds/366065/) and [here](https://freesound.org/people/deleted_user_2104797/sounds/144947/)
-- The puzzles from the [Lichess puzzle database](https://database.lichess.org/#puzzles), released under CC0
-- [2D pieces](Packages/com.emymin.emychess/Runtime/Art/Chessnut2D/NOTICE.md) by Alexis Luengas, licensed under Apache License 2.0
-- [Anta font](Packages/com.emymin.emychess/Runtime/Art/Anta-Regular-OFL.txt) by The Anta Project Authors, licensed under the SIL Open Font License 1.1
-- The other sounds, whose sources and licenses are not recorded here
+The code is licensed under the [GNU General Public License v3.0](LICENSE). Everything else is licensed under [Creative Commons Attribution-ShareAlike 4.0](LICENSE-CC-BY-SA), except:
+
+| Part | License |
+|---|---|
+| [Move](https://freesound.org/people/simone_ds/sounds/366065/) and [capture](https://freesound.org/people/deleted_user_2104797/sounds/144947/) sounds | CC0 |
+| Puzzles from the [Lichess puzzle database](https://database.lichess.org/#puzzles) | CC0 |
+| [2D pieces](Packages/com.emymin.emychess/Runtime/Art/Chessnut2D/NOTICE.md) by Alexis Luengas | Apache License 2.0 |
+| [Anta font](Packages/com.emymin.emychess/Runtime/Art/Anta-Regular-OFL.txt) by The Anta Project Authors | SIL Open Font License 1.1 |
+| All other sounds | Source and license not recorded |
+
+The original EmyChess by emymin is also on [Booth](https://emymin.booth.pm/items/3126194).
