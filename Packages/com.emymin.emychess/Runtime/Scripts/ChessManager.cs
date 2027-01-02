@@ -183,7 +183,7 @@ namespace Emychess
         public float graveyardSpacing = 0.76f;
 
         [Header("Board resize")]
-        [Tooltip("The board with its frame and pieces. The table and the clock keep their size.")]
+        [Tooltip("The board with its frame and pieces. Its origin is the middle of its underside, so it stands on the table at every size. The table and the clock keep their size.")]
         public Transform boardScaleRoot;
         public float minimumBoardScale = 0.6f;
         public float maximumBoardScale = 1f;
@@ -256,9 +256,6 @@ namespace Emychess
         private const string BoardScaleKey = "EmyChess.BoardScale.v1";
         /// <summary>Only for this player, and kept for their next visit.</summary>
         [HideInInspector] public float boardScale = 1f;
-        private Vector3 originalBoardScale;
-        private Vector3 originalBoardPosition;
-        private Vector3 originalBoardCenter;
         private bool boardScaleRestored;
         private bool boardScaleChanged;
         private bool shownTurned;
@@ -277,7 +274,8 @@ namespace Emychess
         public void Start()
         {
             board._Initialize();
-            RememberBoardPlace();
+            boardScaleSlider.minValue = minimumBoardScale;
+            boardScaleSlider.maxValue = maximumBoardScale;
             PlaceBoard();
             SetLogText("");
             if (Networking.IsMaster && syncedFen == "") SetUpBoard();
@@ -1954,30 +1952,17 @@ namespace Emychess
             PlaceBoard();
         }
 
-        private void RememberBoardPlace()
-        {
-            originalBoardScale = boardScaleRoot.localScale;
-            originalBoardPosition = boardScaleRoot.localPosition;
-            originalBoardCenter = board.board_renderer.bounds.center;
-            boardScaleSlider.minValue = minimumBoardScale;
-            boardScaleSlider.maxValue = maximumBoardScale;
-        }
-
         /// <summary>
-        /// Turns the board and changes its width and depth, both around its centre. Its height and the pieces keep their proportions.
+        /// Turns the board and changes its size. The size is the same on all axes, because a piece
+        /// that turns in a hand would be skewed by a board that is stretched.
         /// </summary>
         private void PlaceBoard()
         {
             shownTurned = IsBoardTurned();
             boardScale = Mathf.Clamp(boardScale, minimumBoardScale, maximumBoardScale);
             boardScaleSlider.SetValueWithoutNotify(boardScale);
-            boardScaleRoot.localPosition = originalBoardPosition;
             boardScaleRoot.localRotation = Quaternion.Euler(0f, shownTurned ? 180f : 0f, 0f);
-            boardScaleRoot.localScale = new Vector3(originalBoardScale.x * boardScale, originalBoardScale.y, originalBoardScale.z * boardScale);
-            Vector3 offset = originalBoardCenter - board.board_renderer.bounds.center;
-            boardScaleRoot.position += new Vector3(offset.x, 0f, offset.z);
-            picker.transform.localScale = new Vector3(1f, boardScale, 1f);
-            foreach (Piece piece in board.pieces) piece._ApplyBoardScale(boardScale);
+            boardScaleRoot.localScale = Vector3.one * boardScale;
         }
         #endregion
 

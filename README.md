@@ -46,7 +46,7 @@ This board was made with Unity 2022.3.22f1 and VRChat Worlds SDK 3.10.4, which i
 1. Copy `Packages/com.emymin.emychess` into the `Packages` folder of your project
 2. Let the scripts compile
 3. Drag `EmyChess+table-v2.5.3` from Packages/EmyChess/Runtime into the scene
-4. Position and scale as desired. With the prefab at the height used in `ExampleScene` (Y = 0.911), the table top is 43 cm above the floor. To make the table higher or lower, change that Y value
+4. Position and scale as desired, but give `Scale` the same number on all three axes. Otherwise the pieces look distorted when a hand turns them. With the prefab at the height used in `ExampleScene` (Y = 0.911), the table top is 43 cm above the floor. To make the table higher or lower, change that Y value
 5. Keep the floor in front of both seats free, 1.2 m from the middle of the table. The stools rise there. They find the floor by themselves if it is on the Default or Environment layer. For another layer, change `Floor Layers` on `WhiteStool` and `BlackStool`. `Max Value` of a `StoolSlider` is the highest a stool goes, in centimetres
 
 ### Match history board

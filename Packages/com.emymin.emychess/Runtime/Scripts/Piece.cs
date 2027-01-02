@@ -48,7 +48,7 @@ namespace Emychess
             white = isWhite;
             symbol = Notation.GetSymbol(type, isWhite);
             hasMoved = false;
-            _ApplyBoardScale(board.chessManager.boardScale);
+            transform.localScale = Vector3.one * Scale;
             RefreshInteraction();
             RefreshMaterial();
         }
@@ -70,12 +70,6 @@ namespace Emychess
         {
             transform.localPosition = board._GetSquarePosition(x, y);
             transform.localRotation = Quaternion.Euler(0, white ? 0f : 180f, 0);
-        }
-
-        /// <summary>Keeps the proportions of the piece while only the width and depth of the board change.</summary>
-        public void _ApplyBoardScale(float boardScale)
-        {
-            transform.localScale = new Vector3(Scale, Scale * boardScale, Scale);
         }
         #endregion
 
