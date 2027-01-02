@@ -49,11 +49,13 @@ namespace Emychess
         [UdonSynced][HideInInspector] public bool chess960;
         /// <summary>Puzzle mode: one player solves as many puzzles as possible before the time is up, see <see cref="PuzzleRush"/>.</summary>
         [UdonSynced][HideInInspector] public bool puzzles;
+        /// <summary>One of the difficulties in <see cref="PuzzleRush"/></summary>
+        [UdonSynced][HideInInspector] public int puzzleDifficulty;
         /// <summary>The seat of the player who solves, true for White's. They get both colours, depending on the puzzle.</summary>
         [UdonSynced][HideInInspector] public bool solverSeat;
         [UdonSynced][HideInInspector] public bool solverPlaysWhite;
         [UdonSynced][HideInInspector] public int puzzleScore;
-        /// <summary>The high score of the solver.</summary>
+        /// <summary>The high score of the solver in this difficulty.</summary>
         [UdonSynced][HideInInspector] public int puzzleBestScore;
         /// <summary>White's first rank at the start of the game, a-file first. Black mirrors it.</summary>
         [UdonSynced][HideInInspector] public string startRank = Notation.StandardRank;
@@ -129,6 +131,9 @@ namespace Emychess
         [Header("Clock side: one page of the floating screen shows at a time")]
         [Tooltip("Buttons that change the time and the increment.")]
         public GameObject clockSetupButtons;
+        [Tooltip("In their place in puzzle mode: easy, medium and hard. The marker of the chosen one shows.")]
+        public GameObject difficultyButtons;
+        public GameObject[] difficultyMarkers;
         public Text gameModeLabel;
         public GameObject clearBoardPanel;
         public GameObject resetButton;
@@ -675,11 +680,12 @@ namespace Emychess
 
         private void SetMode(bool freePlacement, bool randomStart, bool puzzleRun)
         {
-            bool clockChanges = puzzles != puzzleRun;
             anarchy = freePlacement;
             chess960 = randomStart;
+            if (puzzles == puzzleRun) return;
             puzzles = puzzleRun;
-            if (clockChanges) ResetClock();
+            puzzleDifficulty = PuzzleRush.Easy;
+            ResetClock();
         }
 
         /// <summary>Every puzzle run has the same time. In the other modes the players choose one.</summary>
@@ -871,6 +877,29 @@ namespace Emychess
         /// <summary>Whether this half of the clock shows the score, because nobody plays on that side.</summary>
         public bool ShowsPuzzleScore(bool white) { return puzzles && inProgress && white != solverSeat; }
 
+        [PublicAPI] public void _SetEasyPuzzles() { RequestDifficulty(nameof(SetEasyPuzzlesOwner)); }
+        [PublicAPI] public void _SetMediumPuzzles() { RequestDifficulty(nameof(SetMediumPuzzlesOwner)); }
+        [PublicAPI] public void _SetHardPuzzles() { RequestDifficulty(nameof(SetHardPuzzlesOwner)); }
+        public void SetEasyPuzzlesOwner() { SelectDifficulty(PuzzleRush.Easy); }
+        public void SetMediumPuzzlesOwner() { SelectDifficulty(PuzzleRush.Medium); }
+        public void SetHardPuzzlesOwner() { SelectDifficulty(PuzzleRush.Hard); }
+
+        private bool MayChangeDifficulty() { return puzzles && !IsPlaying(); }
+
+        private void RequestDifficulty(string ownerEvent)
+        {
+            if (MayChangeDifficulty() && isRegistered(Networking.LocalPlayer)) AskOwner(ownerEvent);
+        }
+
+        /// <summary>After a run, another difficulty takes its result off the table, and either player can start.</summary>
+        private void SelectDifficulty(int difficulty)
+        {
+            if (!Networking.IsOwner(gameObject) || !MayChangeDifficulty() || puzzleDifficulty == difficulty) return;
+            puzzleDifficulty = difficulty;
+            StopGame();
+            SetUpBoard(false, false, true);
+        }
+
         /// <summary>Begins a run for the local player, who owns the table meanwhile, so that no move has to wait for somebody else.</summary>
         private void StartPuzzles()
         {
@@ -880,7 +909,7 @@ namespace Emychess
             PrepareGame();
             solverSeat = GetPlayer(true) == localPlayer;
             puzzleScore = 0;
-            puzzleBestScore = puzzleRush.GetBestScore();
+            puzzleBestScore = puzzleRush.GetBestScore(puzzleDifficulty);
             ResetClock();
             timer._StartCountDown(solverSeat);
             replayClockHistory = GetClocks();
@@ -924,8 +953,10 @@ namespace Emychess
         private string GetPuzzleStatus(bool white, bool mine)
         {
             if (inProgress) return white == solverSeat ? "Solved " + puzzleScore + ", best " + puzzleBestScore : "";
-            return mine ? "Ready to start, your best is " + puzzleRush.GetBestScore() : "";
+            return mine ? GetPuzzleModeName() + ", your best is " + puzzleRush.GetBestScore(puzzleDifficulty) : "";
         }
+
+        private string GetPuzzleModeName() { return puzzleRush.GetDifficultyName(puzzleDifficulty) + " puzzles"; }
 
         /// <summary>What the clock says in place of the increment. Empty in the other modes.</summary>
         public string GetPuzzleNote()
@@ -1673,6 +1704,8 @@ namespace Emychess
             puzzleMarker.SetActive(puzzles);
             gameModeLabel.text = GetGameModeName();
             clockSetupButtons.SetActive(!inProgress && !puzzles);
+            difficultyButtons.SetActive(MayChangeDifficulty());
+            for (int i = 0; i < difficultyMarkers.Length; i++) difficultyMarkers[i].SetActive(i == puzzleDifficulty);
             clearBoardPanel.SetActive(anarchy && canAct && seated && !replayPage && !menuVisible);
             resetButton.SetActive(MayResetTable(Networking.LocalPlayer));
             undoButton.SetActive(CanUndo());
@@ -1682,9 +1715,10 @@ namespace Emychess
 
         private string GetGameModeName()
         {
-            if (!inProgress) return "";
+            // After a run the difficulty buttons need the place.
+            if (!inProgress || MayChangeDifficulty()) return "";
             if (anarchy) return "Free placement";
-            if (puzzles) return "Puzzles";
+            if (puzzles) return GetPuzzleModeName();
             return chess960 ? "Chess 960" : "Standard mode";
         }
 

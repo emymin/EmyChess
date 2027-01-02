@@ -56,9 +56,15 @@ namespace Emychess.Misc
                 case DrawAgreed: return "Draw by agreement";
                 case Repetition: return "Draw by repetition";
                 case FiftyMoves: return "Draw by the 50-move rule";
-                case PuzzlesOver: return GetWinnerName() + " solved " + chessManager.puzzleScore + (chessManager.puzzleScore == 1 ? " puzzle" : " puzzles");
+                case PuzzlesOver: return GetWinnerName() + " solved " + GetSolvedPuzzles();
                 default: return "Draw by insufficient material";
             }
+        }
+
+        private string GetSolvedPuzzles()
+        {
+            string difficulty = chessManager.puzzleRush.GetDifficultyName(chessManager.puzzleDifficulty).ToLower();
+            return chessManager.puzzleScore + " " + difficulty + (chessManager.puzzleScore == 1 ? " puzzle" : " puzzles");
         }
 
         private string GetWinnerName()
