@@ -839,6 +839,12 @@ namespace Emychess
             SetMode(false, false, false);
             puzzleDifficulty = PuzzleRush.Easy;
             SetUpBoard();
+            SendCustomNetworkEvent(NetworkEventTarget.All, nameof(LowerStools));
+        }
+
+        /// <summary>Every player has their own stools, so each game lowers its own.</summary>
+        public void LowerStools()
+        {
             foreach (Stool stool in stools) stool._Lower();
         }
 
@@ -1737,7 +1743,6 @@ namespace Emychess
             resignButtons[seat].SetActive(mine && canAct && !puzzles);
             rematchButtons[seat].SetActive(mine && inProgress && IsGameFinished());
             rematchButtonLabels[seat].text = puzzles ? "Try again" : "Rematch";
-            stools[seat].controls.SetActive(mine || player == null);
         }
 
         private string GetSeatStatus(bool white, bool mine)

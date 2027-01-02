@@ -7,16 +7,15 @@ namespace Emychess.Misc
 {
     /// <summary>
     /// A stool in front of one seat that lifts short players to the board. Nobody sees it, it is
-    /// only a collider. A slider on the table sets its height for everybody.
+    /// only a collider. Nothing of it is synced: a slider on the table sets its height for the
+    /// local player alone, and nobody else can stand on it or bump into it.
     /// </summary>
-    [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
+    [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
     public class Stool : UdonSharpBehaviour
     {
         [Tooltip("Height in centimetres. The maximum of the slider is as high as the stool goes.")]
         public Slider slider;
         public Text label;
-        [Tooltip("The slider and its label. ChessManager hides them while somebody else has the seat.")]
-        public GameObject controls;
 
         [Tooltip("What players stand on. It is one unit high and gets stretched up from the floor. Inactive while the stool is down.")]
         public BoxCollider body;
@@ -31,13 +30,13 @@ namespace Emychess.Misc
         // How deep the feet may sink into the rising stool before the player is lifted.
         private const float SinkTolerance = 0.02f;
 
-        [UdonSynced] private int chosenHeight;
+        private float chosenHeight;
         private float height;
 
         public void Start()
         {
             FindFloor();
-            ShowChosenHeight();
+            _Lower();
             Place();
         }
 
@@ -45,38 +44,29 @@ namespace Emychess.Misc
         private void FindFloor()
         {
             Vector3 start = transform.position;
-            start.y = controls.transform.position.y;
+            start.y = slider.transform.position.y;
             RaycastHit hit;
             if (Physics.Raycast(start, Vector3.down, out hit, FloorSearchDistance, floorLayers.value, QueryTriggerInteraction.Ignore))
                 transform.position = hit.point;
         }
 
-        public void _OnSliderChanged() { SetHeight(Mathf.RoundToInt(slider.value)); }
-
-        public void _Lower() { SetHeight(0); }
-
-        private void SetHeight(int centimetres)
+        public void _OnSliderChanged()
         {
-            if (centimetres == chosenHeight) return;
-            Networking.SetOwner(Networking.LocalPlayer, gameObject);
-            chosenHeight = centimetres;
-            RequestSerialization();
-            ShowChosenHeight();
+            int centimetres = Mathf.RoundToInt(slider.value);
+            chosenHeight = centimetres * MetresPerCentimetre;
+            label.text = centimetres == 0 ? "Stool" : "Stool " + centimetres + " cm";
         }
 
-        public override void OnDeserialization() { ShowChosenHeight(); }
-
-        private void ShowChosenHeight()
+        public void _Lower()
         {
-            slider.SetValueWithoutNotify(chosenHeight);
-            label.text = chosenHeight == 0 ? "Stool" : "Stool " + chosenHeight + " cm";
+            slider.SetValueWithoutNotify(0f);
+            _OnSliderChanged();
         }
 
         public void Update()
         {
-            float target = chosenHeight * MetresPerCentimetre;
-            if (height == target) return;
-            height = Mathf.MoveTowards(height, target, speed * Time.deltaTime);
+            if (height == chosenHeight) return;
+            height = Mathf.MoveTowards(height, chosenHeight, speed * Time.deltaTime);
             Place();
             LiftPlayer();
         }
@@ -88,8 +78,8 @@ namespace Emychess.Misc
         }
 
         /// <summary>
-        /// Keeps the local player on top in case the collider rises through them. Everybody
-        /// does this for themselves, and it never turns the view.
+        /// Keeps the local player on top in case the collider rises through them. It never
+        /// turns the view.
         /// </summary>
         private void LiftPlayer()
         {

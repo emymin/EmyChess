@@ -18,7 +18,7 @@ MonoBehaviour:
   sourceCsScript: {fileID: 11500000, guid: 3f203cb81a79c7e142e578dd362052e2, type: 3}
   scriptVersion: 2
   compiledVersion: 0
-  behaviourSyncMode: 4
+  behaviourSyncMode: 1
   hasInteractEvent: 0
   scriptID: 0
   serializationData:
