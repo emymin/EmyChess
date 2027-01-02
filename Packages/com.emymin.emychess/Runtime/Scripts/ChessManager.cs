@@ -127,15 +127,15 @@ namespace Emychess
         public GameObject chess960Marker;
         public GameObject freePlacementMarker;
         public GameObject puzzleMarker;
+        [Tooltip("Shows in puzzle mode: easy, medium and hard. The marker of the chosen one shows.")]
+        public GameObject difficultyButtons;
+        public GameObject[] difficultyMarkers;
 
         [Header("Clock side: one page of the floating screen shows at a time")]
         [Tooltip("Buttons that change the time and the increment.")]
         public GameObject clockSetupButtons;
-        [Tooltip("In their place in puzzle mode: easy, medium and hard. The marker of the chosen one shows.")]
-        public GameObject difficultyButtons;
-        public GameObject[] difficultyMarkers;
         public Text gameModeLabel;
-        public GameObject clearBoardPanel;
+        public GameObject resetBoardPanel;
         public GameObject resetButton;
         public RectTransform resetFill;
 
@@ -1157,14 +1157,14 @@ namespace Emychess
             PublishPosition();
         }
 
-        /// <summary>Start an empty setup position while keeping Free Placement active.</summary>
-        [PublicAPI] public void _ClearFreePlacementBoard()
+        /// <summary>Free Placement: puts all pieces back to the starting position.</summary>
+        [PublicAPI] public void _ResetFreePlacementBoard()
         {
             if (!anarchy || !CanMovePieces() || !isRegistered(Networking.LocalPlayer)) return;
             ResetMoves();
-            board._ClearBoard();
+            board._ResetBoard();
             BeginHistory();
-            SetLogText("Board cleared. Place pieces to create a new position.");
+            SetLogText("The pieces are back in the starting position.");
             PublishPosition();
         }
         #endregion
@@ -1697,16 +1697,20 @@ namespace Emychess
             pgnImportClosed.SetActive(!canImport);
             if (pgnPage) RefreshPgn();
 
-            setupPanel.SetActive(!inProgress && !replayPage && !afkWarning.isOverdue);
+            bool centreFree = !replayPage && !afkWarning.isOverdue;
+            setupPanel.SetActive(!inProgress && centreFree);
             standardModeMarker.SetActive(!anarchy && !chess960 && !puzzles);
             chess960Marker.SetActive(chess960);
             freePlacementMarker.SetActive(anarchy);
             puzzleMarker.SetActive(puzzles);
             gameModeLabel.text = GetGameModeName();
             clockSetupButtons.SetActive(!inProgress && !puzzles);
-            difficultyButtons.SetActive(MayChangeDifficulty());
+            difficultyButtons.SetActive(MayChangeDifficulty() && centreFree);
+            // They turn towards the seat of the local player, also while the board itself is turned.
+            bool atBlackSeat = seated && GetPlayer(true) != Networking.LocalPlayer;
+            difficultyButtons.transform.localRotation = Quaternion.Euler(0f, atBlackSeat != shownTurned ? 180f : 0f, 0f);
             for (int i = 0; i < difficultyMarkers.Length; i++) difficultyMarkers[i].SetActive(i == puzzleDifficulty);
-            clearBoardPanel.SetActive(anarchy && canAct && seated && !replayPage && !menuVisible);
+            resetBoardPanel.SetActive(anarchy && canAct && seated && !replayPage && !menuVisible);
             resetButton.SetActive(MayResetTable(Networking.LocalPlayer));
             undoButton.SetActive(CanUndo());
             boardScaleLabel.text = "Board size " + Mathf.RoundToInt(boardScale * 100f) + "%";
@@ -1715,8 +1719,7 @@ namespace Emychess
 
         private string GetGameModeName()
         {
-            // After a run the difficulty buttons need the place.
-            if (!inProgress || MayChangeDifficulty()) return "";
+            if (!inProgress) return "";
             if (anarchy) return "Free placement";
             if (puzzles) return GetPuzzleModeName();
             return chess960 ? "Chess 960" : "Standard mode";

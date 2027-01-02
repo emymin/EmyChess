@@ -8,6 +8,10 @@ namespace Emychess
     /// <summary>
     /// Behaviour for a chess piece. VR players grab it, desktop players click it.
     /// </summary>
+    /// <remarks>
+    /// Its collider is a trigger and its body always kinematic. So the piece follows the hand exactly, and
+    /// pieces never push each other or stop a click that is meant for the one behind them.
+    /// </remarks>
     [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
     public class Piece : UdonSharpBehaviour
     {
@@ -33,7 +37,6 @@ namespace Emychess
 
         private Renderer pieceRenderer;
         private VRC_Pickup pickup;
-        private Rigidbody pieceRigidbody;
         private bool grabbable;
         private bool target;
 
@@ -45,7 +48,6 @@ namespace Emychess
             white = isWhite;
             symbol = Notation.GetSymbol(type, isWhite);
             hasMoved = false;
-            pieceRigidbody.isKinematic = true;
             _ApplyBoardScale(board.chessManager.boardScale);
             RefreshInteraction();
             RefreshMaterial();
@@ -54,7 +56,6 @@ namespace Emychess
         private void FindComponents()
         {
             pieceRenderer = GetComponent<Renderer>();
-            pieceRigidbody = GetComponent<Rigidbody>();
             pickup = (VRC_Pickup)GetComponent(typeof(VRC_Pickup));
         }
 
@@ -124,27 +125,11 @@ namespace Emychess
 
         public override void OnPickup()
         {
-            // ClientSim sets the speed of a released pickup before OnDrop, which needs a body that can move.
-            pieceRigidbody.isKinematic = false;
-            IgnoreOtherPieces();
             if (board.chessManager.CanMovePieces()) board._SelectPiece(this);
-        }
-
-        /// <summary>Lets the piece in the hand pass through the others.</summary>
-        private void IgnoreOtherPieces()
-        {
-            Collider ownCollider = GetComponent<Collider>();
-            foreach (Piece other in board.pieces)
-            {
-                if (other != this) Physics.IgnoreCollision(ownCollider, other.GetComponent<Collider>());
-            }
         }
 
         public override void OnDrop()
         {
-            pieceRigidbody.velocity = Vector3.zero;
-            pieceRigidbody.angularVelocity = Vector3.zero;
-            pieceRigidbody.isKinematic = true;
             if (!gameObject.activeSelf) return;
 
             Vector2 square = board._GetSquareAt(transform.position);

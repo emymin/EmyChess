@@ -113,7 +113,7 @@ Rigidbody:
   m_UseGravity: 0
   m_IsKinematic: 1
   m_Interpolate: 0
-  m_Constraints: 112
+  m_Constraints: 0
   m_CollisionDetection: 0
 --- !u!65 &3980971693796625308
 BoxCollider:
@@ -130,12 +130,12 @@ BoxCollider:
     serializedVersion: 2
     m_Bits: 0
   m_LayerOverridePriority: 0
-  m_IsTrigger: 0
+  m_IsTrigger: 1
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 0.7773, y: 1.3624, z: 0.7773}
-  m_Center: {x: 0, y: 0.6812, z: 0}
+  m_Size: {x: 0.5, y: 1.499, z: 0.5}
+  m_Center: {x: 0, y: 0.7495, z: 0}
 --- !u!114 &3980971693796625305
 MonoBehaviour:
   m_ObjectHideFlags: 0
